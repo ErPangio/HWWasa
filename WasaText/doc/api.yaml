@@ -1,0 +1,380 @@
+open api: 3.0.3
+info:
+  title: WASAtext API
+  version: 1.0.0
+  description: API documentation for the WASAtext service.
+
+servers:
+  - url: http://localhost: 3000
+    description: Local development server
+tags:
+  - name: login
+    description: Operations related to user login and management
+  - name: user
+    description: Operations related to user data management
+  - name: message
+    description: Operations related to message handling
+  - name: conversation
+    description: Operations related to conversation management
+  - name: group
+    description: Operations related to group management
+
+
+
+components:
+  schemas:
+    ErrorResponse:
+        type: object
+        properties:
+          message:
+            type: string
+            example: "An error occurred"
+    SuccessResponse:
+        type: object
+        properties:
+          message:
+            type: string
+            example: "Operation successful"
+    User:
+      type: object
+      properties:
+        identifier:
+          type: string
+          example: "user12345"
+          readonly: true
+        name:
+          type: string
+          example: "Maria"
+        sessionToken:
+          type: string
+          example: "abcdef012345"
+          readonly: 
+        profilePhotoUrl:
+          type: string
+          example: "http://example.com/profile.jpg"
+          nullable: true
+      required:
+        -name
+    Conversation:
+      type: object
+      properties:
+        identifier:
+          type: string
+          example: "conv12345"
+          readonly: true
+        username:
+          type: string
+          example: "Project Discussion"  #puo essere anche il nome di un contatto se group=false
+        isGroup:
+          type: boolean
+          example: false
+          readonly: true
+        photoUrl:
+          type: string
+          example: "http://example.com/photo.jpg"
+          nullable: true
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+    Message:
+      type: object
+      properties:
+        identifier:
+          type: string
+          example: "msg12345"
+          readonly: true
+        convversationId:
+          $ref: '#/components/schemas/Conversation/{conversationId}'
+        senderId:
+          $ref: '#/components/schemas/User/{userId}'
+        content:
+          type: string
+          maxLength: 1000
+          example: "Hello, how are you?"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2024-01-01T12:00:00Z"
+        required:
+          -contnent
+    Reaction:
+      type: object
+      properties:
+        messageId:
+          $ref: '#/components/schemas/Message/{messageId}'
+        senderId:
+          $ref: '#/components/schemas/User/{userId}'
+        reactionType:
+          type: string
+          example: "like"
+    Photo:
+      type: object
+      properties: 
+        photoUrl:
+          type: string
+          example: "http://example.com/newphoto.jpg"
+  parameters:
+    userId:
+      name: userId
+      in: path
+      description: Identifier of user
+      required: true
+      schema:
+        type: string
+    userName:
+      name: userName
+      in: query
+      description: Name of user
+      required: true
+      schema:
+        type: string
+    copnversationId:
+      name: conversationId
+      in: path
+      description: Identifier of conversation
+      required: true
+      schema:
+        type: string
+    messageId:
+      name: messageId
+      in: path
+      description: Identifier of message
+      required: true
+      schema:
+        type: string
+
+      
+    
+        
+    
+
+
+
+
+paths:
+  /session:
+    post:
+      tags: ["login"]
+      summary: Logs in the user
+      description: |-
+        If the user does not exist, it will be created,
+        and an identifier is returned.
+        If the user exists, the user identifier is returned.
+      operationId: doLogin
+      requestBody:
+        description: User details
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  example: Maria
+                  pattern: 'ˆ.*?$'
+                  minLength: 3
+                  maxLength: 16
+        required: true
+      responses:
+        '201':
+          description: User log-in action successful
+          content:
+            application/json:
+              schema:
+                -$ref
+  /users/:
+    post:
+      tags: ["user"]
+      summary: set username
+      description: set the username for newly created user
+      operationId: setNewUser
+      requestbody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/User'
+        required: 
+      responses:
+        '201':
+          description: Username set successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+    get:
+      parameters:
+        - $ref: '#/components/parameters/userName'
+      tags: ["user"]
+      summary: get user by username
+      description: retrieve user details by username
+      operationId: getUserByUsername
+      responses:
+        '200':
+          description: User details retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /users/me:
+    put:
+      tags: ["user"]
+      summary: update username
+      description: update the username for existing user
+      operationId: setMyUsername
+      requestbody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                  minLength: 3
+                  maxLength: 16
+        required: true
+      responses:
+        '200':
+          description: Username updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid username supplied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags: ["user"]
+      summary: update profile photo
+      description: update profile pic of existing user
+      operationId: setMyPhoto
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Photo'
+        required: true
+      responses:
+        '200':
+          description: Profile photo updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid photo URL supplied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /conversations/:
+    get:
+      tags: ["coversation"]
+      summary: get all conversations
+      description: retrieve all conversations of the logged-in user
+      operationId: getMyConversations
+      responses:
+        '200':
+          description: List of conversations retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Conversation'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse
+  /conversations/{conversationId}:
+    parameters:
+        - $ref: '#/components/parameters/conversationId'
+    get:
+      tags: ["conversation"]
+      summary: get a specific conversation
+      description: retrieve a specific conversation by its identifier
+      operationId: getMyConversations
+      responses:
+        '200':
+          description: Conversation retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '404':
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /conversations/{conversationId}/messages:
+    parameters:
+        - $ref: '#/components/parameters/conversationId'
+    get:
+      tags: ["message"]
+      summary: get messages in a conversation
+      description: retrieve all messages in a specific conversation
+      operationId: getMessagesInConversation
+      responses:
+        '200':
+          description: List of messages retrieved successfully
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+        '404':
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    /conversations/{conversationId}/messages/{messageId}:
+      parameters:
+        - $ref: '#/components/parameters/conversationId'
+        - $ref: '#/components/parameters/messageId'
+    post:
+      tags: ["message"]
+      summary: send message in a conversation
+      description: send a new message in a specific conversation
+      operationId: sendMessageInConversation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              - $ref: '#/components/schemas/Message'
+        required: true
+      responses:
+        '201':
+          description: Message sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '404':
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: ["messages"]
+      summary: delete all messages in a conversation
+      description: delete all messages in a specific conversation
+      operationId: deleteMessagesInConversation
+      responses:
+        '200':
+          description: All messages deleted successfully
+    
