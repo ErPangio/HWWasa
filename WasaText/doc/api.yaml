@@ -22,6 +22,11 @@ tags:
 
 
 components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      in: header
+      scheme: bearer
   schemas:
     ErrorResponse:
         type: object
@@ -114,6 +119,7 @@ components:
         photoUrl:
           type: string
           example: "http://example.com/newphoto.jpg"
+          nullable: true
   parameters:
     userId:
       name: userId
@@ -157,6 +163,7 @@ paths:
     post:
       tags: ["login"]
       summary: Logs in the user
+      security: []
       description: |-
         If the user does not exist, it will be created,
         and an identifier is returned.
@@ -182,29 +189,15 @@ paths:
           content:
             application/json:
               schema:
-                -$ref
+                type: object
+                properties:
+                  identifier:
+                    type: string
+                    example: user12345
   /users/:
-    post:
-      tags: ["user"]
-      summary: set username
-      description: set the username for newly created user
-      operationId: setNewUser
-      requestbody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/User'
-        required: 
-      responses:
-        '201':
-          description: Username set successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/User'
+    parameters:
+      - $ref: '#/components/parameters/userName'
     get:
-      parameters:
-        - $ref: '#/components/parameters/userName'
       tags: ["user"]
       summary: get user by username
       description: retrieve user details by username
@@ -222,7 +215,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /users/me:
+  /users/settings/username:
     put:
       tags: ["user"]
       summary: update username
@@ -252,6 +245,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /users/settings/profilePhoto:
     put:
       tags: ["user"]
       summary: update profile photo
@@ -297,6 +291,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse
+    post:
+      tags: ["conversation"]
+      summary: create a new convversationId
+      description: create a new conversation with specified participants
+      operationId: createNewConversation
+      requestBody:
+        content:
+          application/json:
+            schema:
+              - $ref: '#/components/schemas/Conversation'
+            required: true
   /conversations/{conversationId}:
     parameters:
         - $ref: '#/components/parameters/conversationId'
