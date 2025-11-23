@@ -1,11 +1,11 @@
-open api: 3.0.3
+openapi: 3.0.0
 info:
   title: WASAtext API
   version: 1.0.0
   description: API documentation for the WASAtext service.
 
 servers:
-  - url: http://localhost: 3000
+  - url: "http://localhost: 3000"
     description: Local development server
 tags:
   - name: login
@@ -23,9 +23,8 @@ tags:
 
 components:
   securitySchemes:
-    BearerAuth:
+    bearerAuth:
       type: http
-      in: header
       scheme: bearer
   schemas:
     ErrorResponse:
@@ -40,59 +39,68 @@ components:
           message:
             type: string
             example: "Operation successful"
-    User:
+    user:
       type: object
       properties:
         identifier:
           type: string
           example: "user12345"
-          readonly: true
         name:
           type: string
           example: "Maria"
-        sessionToken:
-          type: string
-          example: "abcdef012345"
-          readonly: 
         profilePhotoUrl:
           type: string
           example: "http://example.com/profile.jpg"
           nullable: true
       required:
-        -name
-    Conversation:
+        - name
+    name:
+      type: object
+      properties:
+        name:
+          type: string
+          example: Maria
+          pattern: 'ˆ.*?$'
+          minLength: 3
+          maxLength: 16
+    conversation:
       type: object
       properties:
         identifier:
           type: string
           example: "conv12345"
-          readonly: true
         username:
           type: string
           example: "Project Discussion"  #puo essere anche il nome di un contatto se group=false
         isGroup:
           type: boolean
           example: false
-          readonly: true
         photoUrl:
           type: string
           example: "http://example.com/photo.jpg"
           nullable: true
         participants:
           type: array
+          minItems: 2
           items:
-            $ref: '#/components/schemas/User'
-    Message:
+            $ref: '#/components/schemas/user'
+        messages:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/message'
+    message:
       type: object
       properties:
         identifier:
           type: string
           example: "msg12345"
-          readonly: true
         convversationId:
-          $ref: '#/components/schemas/Conversation/{conversationId}'
+          type: string
+          example: "cnv12345"
         senderId:
-          $ref: '#/components/schemas/User/{userId}'
+          type: string
+          example: "user12345"
         content:
           type: string
           maxLength: 1000
@@ -101,25 +109,42 @@ components:
           type: string
           format: date-time
           example: "2024-01-01T12:00:00Z"
-        required:
-          -contnent
-    Reaction:
+        reactions:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/reaction'
+      required:
+        - contnent
+    reaction: 
       type: object
       properties:
-        messageId:
-          $ref: '#/components/schemas/Message/{messageId}'
-        senderId:
-          $ref: '#/components/schemas/User/{userId}'
-        reactionType:
+        reaction:
           type: string
           example: "like"
-    Photo:
+    photo:
       type: object
       properties: 
         photoUrl:
           type: string
           example: "http://example.com/newphoto.jpg"
-          nullable: true
+          nullable: true 
+    participants:
+      type: array
+      minItems: 2
+      items:
+        $ref: '#/components/schemas/user'
+    messages:
+      type: array
+      nullable: true
+      items:
+        $ref: '#/components/schemas/message'
+    conversations:
+      type: array
+      nullable: true
+      items:
+        $ref: '#/components/schemas/conversation'
+
   parameters:
     userId:
       name: userId
@@ -135,7 +160,7 @@ components:
       required: true
       schema:
         type: string
-    copnversationId:
+    conversationId:
       name: conversationId
       in: path
       description: Identifier of conversation
@@ -149,14 +174,6 @@ components:
       required: true
       schema:
         type: string
-
-      
-    
-        
-    
-
-
-
 
 paths:
   /session:
@@ -174,15 +191,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                name:
-                  type: string
-                  example: Maria
-                  pattern: 'ˆ.*?$'
-                  minLength: 3
-                  maxLength: 16
-        required: true
+              $ref: '#/components/schemas/name'
       responses:
         '201':
           description: User log-in action successful
@@ -194,7 +203,7 @@ paths:
                   identifier:
                     type: string
                     example: user12345
-  /users/:
+  /users:
     parameters:
       - $ref: '#/components/parameters/userName'
     get:
@@ -208,7 +217,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/User'
+                $ref: '#/components/schemas/user'
         '404':
           description: User not found
           content:
@@ -221,17 +230,11 @@ paths:
       summary: update username
       description: update the username for existing user
       operationId: setMyUsername
-      requestbody:
+      requestBody:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                content:
-                  type: string
-                  minLength: 3
-                  maxLength: 16
-        required: true
+              $ref: '#/components/schemas/name'
       responses:
         '200':
           description: Username updated successfully
@@ -255,7 +258,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/Photo'
+              $ref: '#/components/schemas/photo'
         required: true
       responses:
         '200':
@@ -270,7 +273,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /conversations/:
+  /conversations:
     get:
       tags: ["coversation"]
       summary: get all conversations
@@ -282,15 +285,13 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Conversation'
+                $ref: '#/components/schemas/conversations'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags: ["conversation"]
       summary: create a new convversationId
@@ -300,23 +301,35 @@ paths:
         content:
           application/json:
             schema:
-              - $ref: '#/components/schemas/Conversation'
-            required: true
-  /conversations/{conversationId}:
+              $ref: '#/components/schemas/participants'
+      responses:
+        '201':
+          description: new group created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/conversation'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /a/{conversationId}:
     parameters:
         - $ref: '#/components/parameters/conversationId'
     get:
       tags: ["conversation"]
       summary: get a specific conversation
       description: retrieve a specific conversation by its identifier
-      operationId: getMyConversations
+      operationId: getMyConversation
       responses:
         '200':
           description: Conversation retrieved successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Conversation'
+                $ref: '#/components/schemas/conversation'
         '404':
           description: Conversation not found
           content:
@@ -325,7 +338,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /conversations/{conversationId}/messages:
     parameters:
-        - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/conversationId'
     get:
       tags: ["message"]
       summary: get messages in a conversation
@@ -337,19 +350,18 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Message'
+                $ref: '#/components/schemas/messages'
+                  
         '404':
           description: Conversation not found
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-    /conversations/{conversationId}/messages/{messageId}:
-      parameters:
-        - $ref: '#/components/parameters/conversationId'
-        - $ref: '#/components/parameters/messageId'
+  /conversations/{conversationId}/messages/{messageId}:
+    parameters:
+      - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/messageId'
     post:
       tags: ["message"]
       summary: send message in a conversation
@@ -359,7 +371,7 @@ paths:
         content:
           application/json:
             schema:
-              - $ref: '#/components/schemas/Message'
+              $ref: '#/components/schemas/message'
         required: true
       responses:
         '201':
@@ -375,11 +387,30 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
     delete:
-      tags: ["messages"]
-      summary: delete all messages in a conversation
-      description: delete all messages in a specific conversation
-      operationId: deleteMessagesInConversation
+      tags: ["message"]
+      summary: delete message in a conversation
+      description: delete message in a specific conversation
+      operationId: deleteMessageInConversation
       responses:
         '200':
-          description: All messages deleted successfully
-    
+          description: Message sent successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+          
+          
+          
+          
+          
+          
+          
+          
+          
+          
