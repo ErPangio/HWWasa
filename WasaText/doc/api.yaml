@@ -5,7 +5,7 @@ info:
   description: API documentation for the WASAtext service.
 
 servers:
-  - url: "http://localhost: 3000"
+  - url: "http://localhost:3000"
     description: Local development server
 tags:
   - name: login
@@ -95,9 +95,6 @@ components:
         identifier:
           type: string
           example: "msg12345"
-        convversationId:
-          type: string
-          example: "cnv12345"
         senderId:
           type: string
           example: "user12345"
@@ -114,8 +111,12 @@ components:
           nullable: true
           items:
             $ref: '#/components/schemas/reaction'
+        ogMsgId:
+          type: string
+          example: "msg12345"
+          nullable: true
       required:
-        - contnent
+        - content
     reaction: 
       type: object
       properties:
@@ -144,7 +145,6 @@ components:
       nullable: true
       items:
         $ref: '#/components/schemas/conversation'
-
   parameters:
     userId:
       name: userId
@@ -204,13 +204,13 @@ paths:
                     type: string
                     example: user12345
   /users:
-    parameters:
-      - $ref: '#/components/parameters/userName'
     get:
       tags: ["user"]
       summary: get user by username
       description: retrieve user details by username
       operationId: getUserByUsername
+      parameters:
+        - $ref: '#/components/parameters/userName'
       responses:
         '200':
           description: User details retrieved successfully
@@ -275,7 +275,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /conversations:
     get:
-      tags: ["coversation"]
+      tags: ["conversation"]
       summary: get all conversations
       description: retrieve all conversations of the logged-in user
       operationId: getMyConversations
@@ -315,7 +315,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /a/{conversationId}:
+  /conversations/{conversationId}:
     parameters:
         - $ref: '#/components/parameters/conversationId'
     get:
@@ -340,7 +340,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     get:
-      tags: ["message"]
+      tags: ["conversation"]
       summary: get messages in a conversation
       description: retrieve all messages in a specific conversation
       operationId: getMessagesInConversation
@@ -358,10 +358,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /conversations/{conversationId}/messages/{messageId}:
-    parameters:
-      - $ref: '#/components/parameters/conversationId'
-      - $ref: '#/components/parameters/messageId'
     post:
       tags: ["message"]
       summary: send message in a conversation
@@ -386,6 +382,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /conversations/{conversationId}/messages/{messageId}:
+    parameters:
+      - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/messageId'
     delete:
       tags: ["message"]
       summary: delete message in a conversation
@@ -404,6 +404,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags: ["message"]
+      summary: edit a message
+      description: edit a message in a specific convo
+      requestBody:
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  content:
+                    type: string
+                    maxLength: 1000
+      responses:
+        '200':
+          description: message edited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        
           
           
           
