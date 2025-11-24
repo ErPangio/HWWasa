@@ -76,9 +76,11 @@ components:
           type: boolean
           example: false
         photoUrl:
-          type: string
-          example: "http://example.com/photo.jpg"
-          nullable: true
+          type: object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/photo'
         participants:
           type: array
           minItems: 2
@@ -123,6 +125,9 @@ components:
         reaction:
           type: string
           example: "like"
+        senderId:
+        type: string
+        example: "user12345"
     photo:
       type: object
       properties: 
@@ -145,6 +150,13 @@ components:
       nullable: true
       items:
         $ref: '#/components/schemas/conversation'
+    photo:
+      type: object
+      properties:
+        photoUrl:
+          type: string
+          example: "http://example.com/conversationphoto.jpg"
+          nullable: true
   parameters:
     userId:
       name: userId
@@ -295,7 +307,10 @@ paths:
     post:
       tags: ["conversation"]
       summary: create a new convversationId
-      description: create a new conversation with specified participants
+      description: |-
+        create a new conversation with specified participants
+        can be a group or one to one depends on participants
+        if over or equale to 3 participants then group else one to one
       operationId: createNewConversation
       requestBody:
         content:
@@ -424,14 +439,182 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuccessResponse'
-        
-          
-          
-          
-          
-          
-          
-          
-          
-          
-          
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /conversations/{conversationId}/messages/{messageId}/reactions:
+    parameters:
+      - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/messageId'
+    post:
+      tags: ["message"]
+      summary: add reaction to a message
+      description: |- 
+        add a reaction to a specific message in a conversation
+        but can put only one per user per messsage
+      operationId: commentMessage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/reaction'
+        required: true
+      responses:
+        '201':
+          description: Reaction added successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: ["message"]
+      summary: remove reaction from a message
+      description: |-
+        remove a reaction from a specific message in a conversation
+        but can oly remove mine
+      operationId: uncommentMessage
+      responses:
+        '200':
+          description: Reaction removed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /conversation/{conversationId}/settings/photo:
+    parameters:
+      - $ref: '#/components/schema/conversationId'
+    put:
+      tags: ["group"]
+      parameters:
+      - $ref: '#/components/parameters/conversationId'
+      summary: update conversation photo
+      description: update the photo of a specific conversation
+      operationId: setGroupPhoto
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/photo'
+        required: true
+      responses:
+        '200':
+          description: Conversation photo updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid photo URL supplied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /conversation/{conversationId}/settings/groupName:
+    parameters:
+      - $ref: '#/components/schema/conversationId'
+    put:
+      tags: ["group"]
+      summary: update conversation group name
+      description: update the group name of a specific conversation
+      operationId: setGroupName
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/name'
+      responses:
+        '200':
+          description: Group name updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid group name supplied
+          content:  
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /conversation/{conversationId}/members:
+    parameters:
+      - $ref: '#/components/parameters/conversationId'
+    post:
+      tags: ["group"]
+      summary: add members to group
+      description: add new members to a specific group conversation
+      operationId: addToGroups
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/name'
+      responses:
+        '200':
+          description: Members added successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Invalid members supplied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: ["group"]
+      summary: exit group
+      description: leave
+      operationId: leaveGroup
+      responses:
+        '200':
+          description: Left group successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'  
+  /conversation/{conversationId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/userId'
+    delete:
+      tags: ["group"]
+      summary: remove member from group
+      description: remove a member from a specific group conversation
+      operationId: removeFromGroup
+      responses:
+        '200':
+          description: Member removed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      
+
