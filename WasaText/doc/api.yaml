@@ -19,7 +19,8 @@ tags:
   - name: group
     description: Operations related to group management
 
-
+security: 
+  - bearerAuth: []
 
 components:
   securitySchemes:
@@ -76,11 +77,7 @@ components:
           type: boolean
           example: false
         photoUrl:
-          type: object
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/photo'
+          $ref: '#/components/schemas/photo'
         participants:
           type: array
           minItems: 2
@@ -126,8 +123,8 @@ components:
           type: string
           example: "like"
         senderId:
-        type: string
-        example: "user12345"
+          type: string
+          example: "user12345"
     photo:
       type: object
       properties: 
@@ -150,13 +147,6 @@ components:
       nullable: true
       items:
         $ref: '#/components/schemas/conversation'
-    photo:
-      type: object
-      properties:
-        photoUrl:
-          type: string
-          example: "http://example.com/conversationphoto.jpg"
-          nullable: true
   parameters:
     userId:
       name: userId
@@ -497,7 +487,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /conversation/{conversationId}/settings/photo:
     parameters:
-      - $ref: '#/components/schema/conversationId'
+      - $ref: '#/components/parameters/conversationId'
     put:
       tags: ["group"]
       parameters:
@@ -526,7 +516,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /conversation/{conversationId}/settings/groupName:
     parameters:
-      - $ref: '#/components/schema/conversationId'
+      - $ref: '#/components/parameters/conversationId'
     put:
       tags: ["group"]
       summary: update conversation group name
@@ -617,4 +607,3 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
       
-
