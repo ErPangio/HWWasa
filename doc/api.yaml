@@ -28,13 +28,13 @@ components:
       type: http
       scheme: bearer
   schemas:
-    ErrorResponse:
+    errorResponse:
         type: object
         properties:
           message:
             type: string
-            example: "An error occurred"
-    SuccessResponse:
+            example: "An errorResponse occurred"
+    successResponse:
         type: object
         properties:
           message:
@@ -132,21 +132,6 @@ components:
           type: string
           example: "http://example.com/newphoto.jpg"
           nullable: true 
-    participants:
-      type: array
-      minItems: 2
-      items:
-        $ref: '#/components/schemas/user'
-    messages:
-      type: array
-      nullable: true
-      items:
-        $ref: '#/components/schemas/message'
-    conversations:
-      type: array
-      nullable: true
-      items:
-        $ref: '#/components/schemas/conversation'
   parameters:
     userId:
       name: userId
@@ -225,7 +210,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /users/settings/username:
     put:
       tags: ["user"]
@@ -243,13 +228,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Invalid username supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /users/settings/profilePhoto:
     put:
       tags: ["user"]
@@ -268,13 +253,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Invalid photo URL supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversations:
     get:
       tags: ["conversation"]
@@ -287,13 +272,15 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/conversations'
+                type: array
+                items:
+                  $ref: '#/components/schemas/conversation'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
     post:
       tags: ["conversation"]
       summary: create a new convversationId
@@ -306,7 +293,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/participants'
+              type: array
+              items:
+                $ref: '#/components/schemas/user'
       responses:
         '201':
           description: new group created
@@ -319,7 +308,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversations/{conversationId}:
     parameters:
         - $ref: '#/components/parameters/conversationId'
@@ -340,7 +329,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversations/{conversationId}/messages:
     parameters:
       - $ref: '#/components/parameters/conversationId'
@@ -355,14 +344,16 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/messages'
+                type: array
+                items:
+                  $ref: '#/components/schemas/message'
                   
         '404':
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
     post:
       tags: ["message"]
       summary: send message in a conversation
@@ -380,13 +371,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '404':
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversations/{conversationId}/messages/{messageId}:
     parameters:
       - $ref: '#/components/parameters/conversationId'
@@ -402,13 +393,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
     patch:
       tags: ["message"]
       summary: edit a message
@@ -428,13 +419,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversations/{conversationId}/messages/{messageId}/reactions:
     parameters:
       - $ref: '#/components/parameters/conversationId'
@@ -458,13 +449,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
     delete:
       tags: ["message"]
       summary: remove reaction from a message
@@ -478,13 +469,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversation/{conversationId}/settings/photo:
     parameters:
       - $ref: '#/components/parameters/conversationId'
@@ -507,13 +498,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Invalid photo URL supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversation/{conversationId}/settings/groupName:
     parameters:
       - $ref: '#/components/parameters/conversationId'
@@ -533,13 +524,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Invalid group name supplied
           content:  
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
   /conversation/{conversationId}/members:
     parameters:
       - $ref: '#/components/parameters/conversationId'
@@ -559,13 +550,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Invalid members supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
     delete:
       tags: ["group"]
       summary: exit group
@@ -577,13 +568,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'  
+                $ref: '#/components/schemas/errorResponse'  
   /conversation/{conversationId}/members/{userId}:
     parameters:
       - $ref: '#/components/parameters/conversationId'
@@ -599,11 +590,11 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SuccessResponse'
+                $ref: '#/components/schemas/successResponse'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/errorResponse'
       
