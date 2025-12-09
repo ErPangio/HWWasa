@@ -235,7 +235,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/errorResponse'
-  /users/settings/profilePhoto:
+  /users/settings/profile_photo:
     put:
       tags: ["user"]
       summary: update profile photo
@@ -272,9 +272,12 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/conversation'
+                type: object
+                properties:
+                  conversations:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/conversation'
         '400':
           description: Bad request
           content:
@@ -293,9 +296,12 @@ paths:
         content:
           application/json:
             schema:
-              type: array
-              items:
-                $ref: '#/components/schemas/user'
+              type: object
+              properties:
+                participants:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/user'
       responses:
         '201':
           description: new group created
@@ -344,9 +350,12 @@ paths:
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/message'
+                type: object
+                properties:
+                  messages:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/message'
                   
         '404':
           description: Conversation not found
@@ -505,7 +514,7 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/errorResponse'
-  /conversation/{conversationId}/settings/groupName:
+  /conversation/{conversationId}/settings/group_name:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     put:
