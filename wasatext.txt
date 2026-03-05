@@ -1,7 +1,6 @@
 WASAText
 WASA Project WASAText
 Version 1
-
 Autori: Emanuele Panizzi, Enrico Bassetti
 
 Introduzione

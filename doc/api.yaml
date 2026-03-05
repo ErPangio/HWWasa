@@ -5,8 +5,9 @@ info:
   description: API documentation for the WASAtext service.
 
 servers:
-  - url: "http://localhost:3000"
+  - url: "http://localhost:3000/v1"
     description: Local development server
+
 tags:
   - name: login
     description: Operations related to user login and management
@@ -19,7 +20,7 @@ tags:
   - name: group
     description: Operations related to group management
 
-security: 
+security:
   - bearerAuth: []
 
 components:
@@ -27,111 +28,191 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
+
   schemas:
-    errorResponse:
-        type: object
-        properties:
-          message:
-            type: string
-            example: "An errorResponse occurred"
-    successResponse:
-        type: object
-        properties:
-          message:
-            type: string
-            example: "Operation successful"
-    user:
+    ErrorResponse:
       type: object
+      description: Generic error response returned by the API
+      properties:
+        message:
+          type: string
+          description: Human readable error message
+          example: "An error occurred"
+      required:
+        - message
+
+    SuccessResponse:
+      type: object
+      description: Simple success wrapper
+      properties:
+        message:
+          type: string
+          description: Confirmation message
+          example: "Operation successful"
+      required:
+        - message
+
+    User:
+      type: object
+      description: Representation of a WASAText user
       properties:
         identifier:
           type: string
+          description: Unique identifier of the user (used as bearer token)
           example: "user12345"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
         name:
           type: string
+          description: Display name / username
           example: "Maria"
-        profilePhotoUrl:
-          type: string
-          example: "http://example.com/profile.jpg"
-          nullable: true
-      required:
-        - name
-    name:
-      type: object
-      properties:
-        name:
-          type: string
-          example: Maria
-          pattern: 'ˆ.*?$'
+          pattern: '^[a-zA-Z0-9_]+$'
           minLength: 3
           maxLength: 16
-    conversation:
+        profilePhotoUrl:
+          type: string
+          description: URL to user's profile photo (optional)
+          example: "http://example.com/profile.jpg"
+          pattern: '^https?://'
+          minLength: 5
+          maxLength: 2048
+      required:
+        - name
+
+    Name:
       type: object
+      description: Wrapper used when providing a username in requests
+      properties:
+        name:
+          type: string
+          description: Username value (alphanumeric and underscore)
+          example: "Maria"
+          pattern: '^[a-zA-Z0-9_]+$'
+          minLength: 3
+          maxLength: 16
+      required:
+        - name
+
+    Conversation:
+      type: object
+      description: Conversation (one-to-one or group)
       properties:
         identifier:
           type: string
+          description: Conversation unique id
           example: "conv12345"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
         username:
           type: string
-          example: "Project Discussion"  #puo essere anche il nome di un contatto se group=false
+          description: Conversation display name (group name or other user)
+          example: "Project Discussion"
+          minLength: 1
+          maxLength: 256
         isGroup:
           type: boolean
+          description: True if conversation is a group
           example: false
         photoUrl:
-          $ref: '#/components/schemas/photo'
+          $ref: '#/components/schemas/Photo'
         participants:
           type: array
+          description: Participants of the conversation
           minItems: 2
+          maxItems: 256
           items:
-            $ref: '#/components/schemas/user'
+            $ref: '#/components/schemas/User'
         messages:
           type: array
-          nullable: true
+          description: Messages in the conversation
           items:
-            $ref: '#/components/schemas/message'
-    message:
+            $ref: '#/components/schemas/Message'
+          minItems: 0
+          maxItems: 10000
+
+    Message:
       type: object
+      description: Message sent within a conversation
       properties:
         identifier:
           type: string
+          description: Unique message id
           example: "msg12345"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
         senderId:
           type: string
+          description: Identifier of the user who sent the message
           example: "user12345"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
         content:
           type: string
+          description: Text content of the message
           maxLength: 1000
+          minLength: 1
           example: "Hello, how are you?"
         timestamp:
           type: string
           format: date-time
+          description: ISO8601 timestamp when the message was created
           example: "2024-01-01T12:00:00Z"
         reactions:
           type: array
-          nullable: true
+          description: Reactions applied to the message
           items:
-            $ref: '#/components/schemas/reaction'
+            $ref: '#/components/schemas/Reaction'
+          minItems: 0
+          maxItems: 100
         ogMsgId:
           type: string
+          description: Original message id (when forwarded)
           example: "msg12345"
-          nullable: true
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
       required:
         - content
-    reaction: 
+
+    Reaction:
       type: object
+      description: A reaction to a message
       properties:
         reaction:
           type: string
+          description: Reaction label or emoji
           example: "like"
+          minLength: 1
+          maxLength: 64
         senderId:
           type: string
+          description: Identifier of the reacting user
           example: "user12345"
-    photo:
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
+      required:
+        - reaction
+        - senderId
+
+    Photo:
       type: object
-      properties: 
+      description: Photo reference object
+      properties:
         photoUrl:
           type: string
-          example: "http://example.com/newphoto.jpg"
-          nullable: true 
+          description: URL to the photo
+          example: "http://example.com/photo.jpg"
+          pattern: '^https?://'
+          minLength: 5
+          maxLength: 2048
+      required:
+        - photoUrl
+
   parameters:
     userId:
       name: userId
@@ -140,6 +221,10 @@ components:
       required: true
       schema:
         type: string
+        pattern: '^[a-zA-Z0-9_-]{1,64}$'
+        minLength: 1
+        maxLength: 64
+
     userName:
       name: userName
       in: query
@@ -147,6 +232,10 @@ components:
       required: true
       schema:
         type: string
+        pattern: '^[a-zA-Z0-9_]{3,16}$'
+        minLength: 3
+        maxLength: 16
+
     conversationId:
       name: conversationId
       in: path
@@ -154,6 +243,10 @@ components:
       required: true
       schema:
         type: string
+        pattern: '^[a-zA-Z0-9_-]{1,64}$'
+        minLength: 1
+        maxLength: 64
+
     messageId:
       name: messageId
       in: path
@@ -161,6 +254,9 @@ components:
       required: true
       schema:
         type: string
+        pattern: '^[a-zA-Z0-9_-]{1,64}$'
+        minLength: 1
+        maxLength: 64
 
 paths:
   /session:
@@ -178,7 +274,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/name'
+              $ref: '#/components/schemas/Name'
       responses:
         '201':
           description: User log-in action successful
@@ -190,11 +286,12 @@ paths:
                   identifier:
                     type: string
                     example: user12345
+
   /users:
     get:
       tags: ["user"]
-      summary: get user by username
-      description: retrieve user details by username
+      summary: Get user by username
+      description: Retrieve user details by username
       operationId: getUserByUsername
       parameters:
         - $ref: '#/components/parameters/userName'
@@ -204,67 +301,104 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/user'
+                $ref: '#/components/schemas/User'
+              examples:
+                example-1:
+                  summary: A sample user
+                  value:
+                    identifier: user12345
+                    name: Maria
+                    profilePhotoUrl: "http://example.com/profile.jpg"
         '404':
           description: User not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+
   /users/settings/username:
     put:
       tags: ["user"]
-      summary: update username
-      description: update the username for existing user
-      operationId: setMyUsername
+      summary: Update username
+      description: Update the username for existing user
+      operationId: setMyUserName
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/name'
+              $ref: '#/components/schemas/Name'
       responses:
         '200':
           description: Username updated successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/SuccessResponse'
+              examples:
+                example-1:
+                  summary: Success
+                  value:
+                    message: Username updated
+        '204':
+          description: Username updated successfully (No Content)
         '400':
           description: Invalid username supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict - username already in use
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /users/settings/profile_photo:
     put:
       tags: ["user"]
-      summary: update profile photo
-      description: update profile pic of existing user
+      summary: Update profile photo
+      description: Update profile photo of existing user
       operationId: setMyPhoto
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/photo'
+              $ref: '#/components/schemas/Photo'
         required: true
       responses:
+        '204':
+          description: Profile photo updated successfully (No Content)
         '200':
           description: Profile photo updated successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/SuccessResponse'
         '400':
           description: Invalid photo URL supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversations:
     get:
       tags: ["conversation"]
-      summary: get all conversations
-      description: retrieve all conversations of the logged-in user
+      summary: Get all conversations
+      description: Retrieve all conversations of the logged-in user
       operationId: getMyConversations
       responses:
         '200':
@@ -277,20 +411,26 @@ paths:
                   conversations:
                     type: array
                     items:
-                      $ref: '#/components/schemas/conversation'
+                      $ref: '#/components/schemas/Conversation'
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags: ["conversation"]
-      summary: create a new convversationId
+      summary: Create a new conversation
       description: |-
-        create a new conversation with specified participants
-        can be a group or one to one depends on participants
-        if over or equale to 3 participants then group else one to one
+        Create a new conversation with specified participants.
+        Can be a group or one-to-one depending on participants.
+        If participants are >= 3 then group, else one-to-one.
       operationId: createNewConversation
       requestBody:
         content:
@@ -301,48 +441,69 @@ paths:
                 participants:
                   type: array
                   items:
-                    $ref: '#/components/schemas/user'
+                    $ref: '#/components/schemas/User'
+              required:
+                - participants
       responses:
         '201':
-          description: new group created
+          description: New conversation created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/conversation'
+                $ref: '#/components/schemas/Conversation'
+              examples:
+                example-1:
+                  summary: A sample conversation
+                  value:
+                    identifier: conv12345
+                    username: "Project Discussion"
+                    isGroup: true
+                    participants:
+                      - identifier: user12345
+                        name: Maria
+                    messages: []
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversations/{conversationId}:
     parameters:
-        - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/conversationId'
     get:
       tags: ["conversation"]
-      summary: get a specific conversation
-      description: retrieve a specific conversation by its identifier
-      operationId: getMyConversation
+      summary: Get a specific conversation
+      description: Retrieve a specific conversation by its identifier
+      operationId: getConversation
       responses:
         '200':
           description: Conversation retrieved successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/conversation'
+                $ref: '#/components/schemas/Conversation'
         '404':
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversations/{conversationId}/messages:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     get:
       tags: ["conversation"]
-      summary: get messages in a conversation
-      description: retrieve all messages in a specific conversation
+      summary: Get messages in a conversation
+      description: Retrieve all messages in a specific conversation
       operationId: getMessagesInConversation
       responses:
         '200':
@@ -355,24 +516,23 @@ paths:
                   messages:
                     type: array
                     items:
-                      $ref: '#/components/schemas/message'
-                  
+                      $ref: '#/components/schemas/Message'
         '404':
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags: ["message"]
-      summary: send message in a conversation
-      description: send a new message in a specific conversation
-      operationId: sendMessageInConversation
+      summary: Send message in a conversation
+      description: Send a new message in a specific conversation
+      operationId: sendMessage
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/message'
+              $ref: '#/components/schemas/Message'
         required: true
       responses:
         '201':
@@ -380,77 +540,133 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/Message'
+              examples:
+                example-1:
+                  summary: A sample message
+                  value:
+                    identifier: msg12345
+                    senderId: user12345
+                    content: "Hello, how are you?"
+                    timestamp: "2024-01-01T12:00:00Z"
+        '400':
+          description: Bad request - invalid message payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Conversation not found
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversations/{conversationId}/messages/{messageId}:
     parameters:
       - $ref: '#/components/parameters/conversationId'
       - $ref: '#/components/parameters/messageId'
     delete:
       tags: ["message"]
-      summary: delete message in a conversation
-      description: delete message in a specific conversation
-      operationId: deleteMessageInConversation
+      summary: Delete message in a conversation
+      description: Delete a message in a specific conversation
+      operationId: deleteMessage
       responses:
-        '200':
-          description: Message sent successfully
+        '204':
+          description: Message deleted successfully (No Content)
+        '401':
+          description: Unauthorized - missing or invalid credentials
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
-        '400':
-          description: Conversation not found
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - not allowed to delete this message
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Conversation or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       tags: ["message"]
-      summary: edit a message
-      description: edit a message in a specific convo
+      summary: Edit a message
+      description: Edit a message in a specific conversation
+      operationId: editMessageInConversation
       requestBody:
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  content:
-                    type: string
-                    maxLength: 1000
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                  maxLength: 1000
+          application/merge-patch+json:
+            schema:
+              type: object
+              properties:
+                content:
+                  type: string
+                  maxLength: 1000
       responses:
         '200':
-          description: message edited
+          description: Message edited successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/Message'
         '400':
-          description: Bad request
+          description: Bad request - invalid payload
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - not allowed to edit this message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Message or conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversations/{conversationId}/messages/{messageId}/reactions:
     parameters:
       - $ref: '#/components/parameters/conversationId'
       - $ref: '#/components/parameters/messageId'
     post:
       tags: ["message"]
-      summary: add reaction to a message
-      description: |- 
-        add a reaction to a specific message in a conversation
-        but can put only one per user per messsage
+      summary: Add reaction to a message
+      description: |-
+        Add a reaction to a specific message in a conversation.
+        Only one reaction per user per message is allowed.
       operationId: commentMessage
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/reaction'
+              $ref: '#/components/schemas/Reaction'
         required: true
       responses:
         '201':
@@ -458,48 +674,133 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/Reaction'
+              examples:
+                example-1:
+                  summary: A sample reaction
+                  value:
+                    reaction: like
+                    senderId: user12345
         '400':
-          description: Bad request
+          description: Bad request - invalid payload
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Conversation or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Conflict - reaction already exists for this user/message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     delete:
       tags: ["message"]
-      summary: remove reaction from a message
+      summary: Remove reaction from a message
       description: |-
-        remove a reaction from a specific message in a conversation
-        but can oly remove mine
+        Remove a reaction from a specific message in a conversation.
+        A user can remove only their own reaction.
       operationId: uncommentMessage
       responses:
-        '200':
-          description: Reaction removed successfully
+        '204':
+          description: Reaction removed successfully (No Content)
+        '401':
+          description: Unauthorized - missing or invalid credentials
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - cannot remove another user's reaction
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Conversation or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /conversations/{conversationId}/messages/{messageId}/forward:
+    parameters:
+      - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/messageId'
+    post:
+      tags: ["message"]
+      summary: Forward a message
+      description: Forward an existing message to another conversation
+      operationId: forwardMessage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                targetConversationId:
+                  type: string
+              required:
+                - targetConversationId
+        required: true
+      responses:
+        '201':
+          description: Message forwarded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+              examples:
+                example-1:
+                  summary: A forwarded message example
+                  value:
+                    identifier: msg67890
+                    senderId: user12345
+                    content: "(forwarded) Check this out"
+                    timestamp: "2024-01-02T12:00:00Z"
         '400':
-          description: Bad request
+          description: Bad request - invalid targetConversationId
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Conversation or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversation/{conversationId}/settings/photo:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     put:
       tags: ["group"]
-      parameters:
-      - $ref: '#/components/parameters/conversationId'
-      summary: update conversation photo
-      description: update the photo of a specific conversation
+      summary: Update conversation photo
+      description: Update the photo of a specific conversation
       operationId: setGroupPhoto
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/photo'
+              $ref: '#/components/schemas/Photo'
         required: true
       responses:
         '200':
@@ -507,103 +808,143 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/SuccessResponse'
+              examples:
+                example-1:
+                  summary: Success
+                  value:
+                    message: Conversation photo updated
+        '204':
+          description: Conversation photo updated successfully (No Content)
         '400':
           description: Invalid photo URL supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversation/{conversationId}/settings/group_name:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     put:
       tags: ["group"]
-      summary: update conversation group name
-      description: update the group name of a specific conversation
+      summary: Update conversation group name
+      description: Update the group name of a specific conversation
       operationId: setGroupName
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/name'
+              $ref: '#/components/schemas/Name'
       responses:
         '200':
           description: Group name updated successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/SuccessResponse'
+              examples:
+                example-1:
+                  summary: Success
+                  value:
+                    message: Group name updated
+        '204':
+          description: Group name updated successfully (No Content)
         '400':
           description: Invalid group name supplied
-          content:  
+          content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversation/{conversationId}/members:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     post:
       tags: ["group"]
-      summary: add members to group
-      description: add new members to a specific group conversation
-      operationId: addToGroups
+      summary: Add members to group
+      description: Add new members to a specific group conversation
+      operationId: addToGroup
       requestBody:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/name'
+              $ref: '#/components/schemas/Name'
       responses:
-        '200':
-          description: Members added successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/successResponse'
+        '204':
+          description: Members added successfully (No Content)
         '400':
           description: Invalid members supplied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
-    delete:
-      tags: ["group"]
-      summary: exit group
-      description: leave
-      operationId: leaveGroup
-      responses:
-        '200':
-          description: Left group successfully
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: ["group"]
+      summary: Exit group
+      description: Leave the group conversation
+      operationId: leaveGroup
+      responses:
+        '204':
+          description: Left group successfully (No Content)
         '400':
           description: Bad request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'  
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /conversation/{conversationId}/members/{userId}:
     parameters:
       - $ref: '#/components/parameters/conversationId'
       - $ref: '#/components/parameters/userId'
     delete:
       tags: ["group"]
-      summary: remove member from group
-      description: remove a member from a specific group conversation
+      summary: Remove member from group
+      description: Remove a member from a specific group conversation
       operationId: removeFromGroup
       responses:
-        '200':
-          description: Member removed successfully
+        '204':
+          description: Member removed successfully (No Content)
+        '401':
+          description: Unauthorized - missing or invalid credentials
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/successResponse'
-        '400':
-          description: Bad request
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden - cannot remove this member
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/errorResponse'
-      
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Conversation or member not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
