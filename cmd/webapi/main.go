@@ -1,26 +1,3 @@
-/*
-Webapi is the executable for the main web server.
-It builds a web server around APIs from `service/api`.
-Webapi connects to external resources needed (database) and starts two web servers: the API web server, and the debug.
-Everything is served via the API web server, except debug variables (/debug/vars) and profiler infos (pprof).
-
-Usage:
-
-	webapi [flags]
-
-Flags and configurations are handled automatically by the code in `load-configuration.go`.
-
-Return values (exit codes):
-
-	0
-		The program ended successfully (no errors, stopped by signal)
-
-	> 0
-		The program ended due to an error
-
-Note that this program will update the schema of the database to the latest version available (embedded in the
-executable during the build).
-*/
 package main
 
 import (
@@ -28,48 +5,36 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"git.sapienzaapps.it/fantasticcoffee/fantastic-coffee-decaffeinated/service/api"
-	"git.sapienzaapps.it/fantasticcoffee/fantastic-coffee-decaffeinated/service/database"
-	"git.sapienzaapps.it/fantasticcoffee/fantastic-coffee-decaffeinated/service/globaltime"
-	"github.com/ardanlabs/conf"
-	_ "github.com/mattn/go-sqlite3"
-	"github.com/sirupsen/logrus"
-	"math/rand"
 	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+
+	_ "github.com/mattn/go-sqlite3"
+	"github.com/sirupsen/logrus"
+
+	"github.com/ErPangio/HWWasa/service/api"
+	"github.com/ErPangio/HWWasa/service/database"
 )
 
-// main is the program entry point. The only purpose of this function is to call run() and set the exit code if there is
-// any error
 func main() {
 	if err := run(); err != nil {
-		_, _ = fmt.Fprintln(os.Stderr, "error: ", err)
 		os.Exit(1)
 	}
 }
 
-// run executes the program. The body of this function should perform the following steps:
-// * reads the configuration
-// * creates and configure the logger
-// * connects to any external resources (like databases, authenticators, etc.)
-// * creates an instance of the service/api package
-// * starts the principal web server (using the service/api.Router.Handler() for HTTP handlers)
-// * waits for any termination event: SIGTERM signal (UNIX), non-recoverable server error, etc.
-// * closes the principal web server
 func run() error {
-	rand.Seed(globaltime.Now().UnixNano())
-	// Load Configuration and defaults
+
+	// 1. CONFIGURAZIONE webapi
 	cfg, err := loadConfiguration()
 	if err != nil {
-		if errors.Is(err, conf.ErrHelpWanted) {
+		if errors.Is(err, ErrHelpWanted) {
 			return nil
 		}
 		return err
 	}
 
-	// Init logging
+	// 2. LOGGER (STAMPA E GESTIONE DEI MESSAGGI SU CONSOLE)
 	logger := logrus.New()
 	logger.SetOutput(os.Stdout)
 	if cfg.Debug {
@@ -78,58 +43,61 @@ func run() error {
 		logger.SetLevel(logrus.InfoLevel)
 	}
 
-	logger.Infof("application initializing")
+	logger.Info("applicazione WASAText in inizializzazione")
 
-	// Start Database
-	logger.Println("initializing database support")
-	dbconn, err := sql.Open("sqlite3", cfg.DB.Filename)
+	// 3. DATABASE SQLite
+	logger.Info("inizializzazione database SQLite")
+
+	dbconn, err := sql.Open("sqlite3", cfg.DB.Filename)//apre o crea il file SQLite
 	if err != nil {
-		logger.WithError(err).Error("error opening SQLite DB")
-		return fmt.Errorf("opening SQLite: %w", err)
+		logger.WithError(err).Error("errore apertura SQLite")
+		return fmt.Errorf("apertura SQLite: %w", err)
 	}
-	defer func() {
-		logger.Debug("database stopping")
+	defer func() { //assicura la chiusura del databse quando run() termina, anche in caso di errori
+		logger.Debug("chiusura database")
 		_ = dbconn.Close()
 	}()
-	db, err := database.New(dbconn)
+
+	db, err := database.New(dbconn)//inizializza il database (crea tabelle se non esistono, ecc.)
 	if err != nil {
-		logger.WithError(err).Error("error creating AppDatabase")
-		return fmt.Errorf("creating AppDatabase: %w", err)
+		logger.WithError(err).Error("errore creazione AppDatabase")
+		return fmt.Errorf("creazione AppDatabase: %w", err)
 	}
 
-	// Start (main) API server
-	logger.Info("initializing API server")
+	// 4. SERVER API
+	logger.Info("inizializzazione server API")
 
-	// Make a channel to listen for an interrupt or terminate signal from the OS.
-	// Use a buffered channel because the signal package requires it.
+	// Canale per ricevere segnali di interruzione dal sistema operativo
+	// (es. quando premi Ctrl+C nel terminale o Docker ferma il container)
 	shutdown := make(chan os.Signal, 1)
 	signal.Notify(shutdown, os.Interrupt, syscall.SIGTERM)
 
-	// Make a channel to listen for errors coming from the listener. Use a
-	// buffered channel so the goroutine can exit if we don't collect this error.
+	// Canale per ricevere errori fatali del server HTTP
 	serverErrors := make(chan error, 1)
 
-	// Create the API router
+	// Creiamo il router API passandogli logger e database
 	apirouter, err := api.New(api.Config{
 		Logger:   logger,
 		Database: db,
 	})
 	if err != nil {
-		logger.WithError(err).Error("error creating the API server instance")
-		return fmt.Errorf("creating the API server instance: %w", err)
+		logger.WithError(err).Error("errore creazione server API")
+		return fmt.Errorf("creazione server API: %w", err)
 	}
 	router := apirouter.Handler()
 
+	// Registriamo il frontend Vue.js come file statici
 	router, err = registerWebUI(router)
 	if err != nil {
-		logger.WithError(err).Error("error registering web UI handler")
-		return fmt.Errorf("registering web UI handler: %w", err)
+		logger.WithError(err).Error("errore registrazione WebUI")
+		return fmt.Errorf("registrazione WebUI: %w", err)
 	}
 
-	// Apply CORS policy
+	// Applichiamo il middleware CORS
+	// (definito in cors.go, nella stessa cartella cmd/webapi/)
 	router = applyCORSHandler(router)
 
-	// Create the API server
+	// Creiamo il server HTTP con i timeout dalla configurazione
 	apiserver := http.Server{
 		Addr:              cfg.Web.APIHost,
 		Handler:           router,
@@ -138,45 +106,47 @@ func run() error {
 		WriteTimeout:      cfg.Web.WriteTimeout,
 	}
 
-	// Start the service listening for requests in a separate goroutine
+	// 5. AVVIO IN GOROUTINE
 	go func() {
-		logger.Infof("API listening on %s", apiserver.Addr)
+		logger.Infof("API in ascolto su %s", apiserver.Addr)
 		serverErrors <- apiserver.ListenAndServe()
-		logger.Infof("stopping API server")
+		logger.Info("server API fermato")
 	}()
 
-	// Waiting for shutdown signal or POSIX signals
+	// 6. ATTESA: ERRORE FATALE O SEGNALE DI SPEGNIMENTO
 	select {
+
 	case err := <-serverErrors:
-		// Non-recoverable server error
-		return fmt.Errorf("server error: %w", err)
+		// Il server è andato in crash per un errore non recuperabile
+		return fmt.Errorf("errore server: %w", err)
 
 	case sig := <-shutdown:
-		logger.Infof("signal %v received, start shutdown", sig)
+		// Abbiamo ricevuto Ctrl+C oppure SIGTERM (es. da Docker)
+		logger.Infof("segnale %v ricevuto, avvio shutdown", sig)
 
-		// Asking API server to shut down and load shed.
+		// Chiudiamo il router API (es. connessioni WebSocket se presenti)
 		err := apirouter.Close()
 		if err != nil {
-			logger.WithError(err).Warning("graceful shutdown of apirouter error")
+			logger.WithError(err).Warning("errore shutdown apirouter")
 		}
 
-		// Give outstanding requests a deadline for completion.
+		// Diamo al server un timeout per finire le richieste in corso
 		ctx, cancel := context.WithTimeout(context.Background(), cfg.Web.ShutdownTimeout)
 		defer cancel()
 
-		// Asking listener to shut down and load shed.
+		// Spegniamo il server HTTP in modo pulito
 		err = apiserver.Shutdown(ctx)
 		if err != nil {
-			logger.WithError(err).Warning("error during graceful shutdown of HTTP server")
+			logger.WithError(err).Warning("errore shutdown HTTP server")
 			err = apiserver.Close()
 		}
 
-		// Log the status of this shutdown.
+		// Gestiamo casi speciali di shutdown
 		switch {
 		case sig == syscall.SIGSTOP:
-			return errors.New("integrity issue caused shutdown")
+			return errors.New("problema di integrità ha causato lo shutdown")
 		case err != nil:
-			return fmt.Errorf("could not stop server gracefully: %w", err)
+			return fmt.Errorf("impossibile fermare il server in modo pulito: %w", err)
 		}
 	}
 

@@ -138,45 +138,39 @@ components:
       properties:
         identifier:
           type: string
-          description: Unique message id
           example: "msg12345"
-          pattern: '^[a-zA-Z0-9_-]{1,64}$'
-          minLength: 1
-          maxLength: 64
         senderId:
           type: string
-          description: Identifier of the user who sent the message
           example: "user12345"
-          pattern: '^[a-zA-Z0-9_-]{1,64}$'
-          minLength: 1
-          maxLength: 64
+        type:
+          type: string
+          enum: [text, photo]
+          description: "Tipo di messaggio: testo o immagine"
+          example: "text"
         content:
           type: string
-          description: Text content of the message
+          description: "Testo del messaggio o URL dell'immagine"
           maxLength: 1000
-          minLength: 1
-          example: "Hello, how are you?"
+        replyTo:
+          type: string
+          description: "ID del messaggio a cui si sta rispondendo (opzionale)"
+        status:
+          type: string
+          enum: [sent, received, read]
+          description: "Stato del messaggio (1 o 2 spunte calcolate dal server)"
         timestamp:
           type: string
           format: date-time
-          description: ISO8601 timestamp when the message was created
-          example: "2024-01-01T12:00:00Z"
         reactions:
           type: array
-          description: Reactions applied to the message
           items:
             $ref: '#/components/schemas/Reaction'
-          minItems: 0
-          maxItems: 100
-        ogMsgId:
-          type: string
-          description: Original message id (when forwarded)
-          example: "msg12345"
-          pattern: '^[a-zA-Z0-9_-]{1,64}$'
-          minLength: 1
-          maxLength: 64
       required:
+        - identifier
+        - senderId
+        - type
         - content
+        - timestamp
 
     Reaction:
       type: object
@@ -788,7 +782,56 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /conversation/{conversationId}/settings/photo:
+  /conversations/{conversationId}/messages/{messageId}/status:
+    parameters:
+      - $ref: '#/components/parameters/conversationId'
+      - $ref: '#/components/parameters/messageId'
+    put:
+      tags: ["message"]
+      summary: Update message status
+      description: |-
+        Update the status of a message (e.g., mark as received or read).
+        Used to implement the checkmark system (1 spunta = received, 2 spunte = read).
+      operationId: readMessage
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [received, read]
+              required:
+                - status
+        required: true
+      responses:
+        '200':
+          description: Message status updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Bad request - invalid status value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Unauthorized - missing or invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Conversation or message not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /conversations/{conversationId}/settings/photo:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     put:
@@ -829,7 +872,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /conversation/{conversationId}/settings/group_name:
+  /conversations/{conversationId}/settings/group_name:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     put:
@@ -869,7 +912,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /conversation/{conversationId}/members:
+  /conversations/{conversationId}/members:
     parameters:
       - $ref: '#/components/parameters/conversationId'
     post:
@@ -918,7 +961,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
-  /conversation/{conversationId}/members/{userId}:
+  /conversations/{conversationId}/members/{userId}:
     parameters:
       - $ref: '#/components/parameters/conversationId'
       - $ref: '#/components/parameters/userId'

@@ -3,19 +3,24 @@ package main
 import (
 	"errors"
 	"fmt"
-	"github.com/ardanlabs/conf"
-	"gopkg.in/yaml.v2"
-	"io"
 	"os"
 	"time"
+
+	"github.com/ardanlabs/conf"
 )
 
-// WebAPIConfiguration describes the web API configuration. This structure is automatically parsed by
-// loadConfiguration and values from flags, environment variable or configuration file will be loaded.
+var ErrHelpWanted = conf.ErrHelpWanted
+
+// WebAPIConfiguration contiene tutte le impostazioni del programma.
+// Identica struttura al progetto Fantastic Coffee del professore.
 type WebAPIConfiguration struct {
+
+	// Config permette di specificare un file di configurazione YAML
 	Config struct {
 		Path string `conf:"default:/conf/config.yml"`
 	}
+
+	// Web contiene le impostazioni del server HTTP
 	Web struct {
 		APIHost         string        `conf:"default:0.0.0.0:3000"`
 		DebugHost       string        `conf:"default:0.0.0.0:4000"`
@@ -23,47 +28,26 @@ type WebAPIConfiguration struct {
 		WriteTimeout    time.Duration `conf:"default:5s"`
 		ShutdownTimeout time.Duration `conf:"default:5s"`
 	}
+
+	// Debug attiva i log dettagliati
 	Debug bool
-	DB    struct {
-		Filename string `conf:"default:/tmp/decaf.db"`
+
+	// DB contiene le impostazioni del database SQLite
+	DB struct {
+		Filename string `conf:"default:wasatext.db"`
 	}
 }
 
-// loadConfiguration creates a WebAPIConfiguration starting from flags, environment variables and configuration file.
-// It works by loading environment variables first, then update the config using command line flags, finally loading the
-// configuration file (specified in WebAPIConfiguration.Config.Path).
-// So, CLI parameters will override the environment, and configuration file will override everything.
-// Note that the configuration file can be specified only via CLI or environment variable.
 func loadConfiguration() (WebAPIConfiguration, error) {
 	var cfg WebAPIConfiguration
 
-	// Try to load configuration from environment variables and command line switches
-	if err := conf.Parse(os.Args[1:], "CFG", &cfg); err != nil {
+	if err := conf.Parse(os.Args[1:], "WASATEXT", &cfg); err != nil {
 		if errors.Is(err, conf.ErrHelpWanted) {
-			usage, err := conf.Usage("CFG", &cfg)
-			if err != nil {
-				return cfg, fmt.Errorf("generating config usage: %w", err)
-			}
-			fmt.Println(usage) //nolint:forbidigo
-			return cfg, conf.ErrHelpWanted
+			usage, _ := conf.Usage("WASATEXT", &cfg)
+			fmt.Println(usage)
+			return cfg, ErrHelpWanted
 		}
-		return cfg, fmt.Errorf("parsing config: %w", err)
-	}
-
-	// Override values from YAML if specified and if it exists (useful in k8s/compose)
-	fp, err := os.Open(cfg.Config.Path)
-	if err != nil && !os.IsNotExist(err) {
-		return cfg, fmt.Errorf("can't read the config file, while it exists: %w", err)
-	} else if err == nil {
-		yamlFile, err := io.ReadAll(fp)
-		if err != nil {
-			return cfg, fmt.Errorf("can't read config file: %w", err)
-		}
-		err = yaml.Unmarshal(yamlFile, &cfg)
-		if err != nil {
-			return cfg, fmt.Errorf("can't unmarshal config file: %w", err)
-		}
-		_ = fp.Close()
+		return cfg, err
 	}
 
 	return cfg, nil
