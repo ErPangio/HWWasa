@@ -1,0 +1,211 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/ErPangio/HWWasa/service/api/reqcontext"
+	"github.com/julienschmidt/httprouter"
+)
+
+// sendMessageRequest è il body JSON per inviare un messaggio
+type sendMessageRequest struct {
+	Content   string  `json:"content"`
+	Type      string  `json:"type"`      // "text" o "photo"
+	ReplyToID *string `json:"replyTo"`   // ID del messaggio a cui si risponde (opzionale)
+}
+
+// sendMessage gestisce POST /conversations/:conversationId/messages
+// Invia un nuovo messaggio in una conversazione.
+func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+
+	// ------------------------------------------------------------------
+	// PASSO 1: Leggiamo i parametri dall'URL
+	// ------------------------------------------------------------------
+	conversationID := ps.ByName("conversationId")
+	if conversationID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// ------------------------------------------------------------------
+	// PASSO 2: Leggiamo il body della richiesta
+	// ------------------------------------------------------------------
+	var req sendMessageRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		ctx.Logger.WithError(err).Error("errore lettura body")
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// ------------------------------------------------------------------
+	// PASSO 3: Validiamo i dati
+	// ------------------------------------------------------------------
+	// Il tipo deve essere "text" o "photo"
+	if req.Type != "text" && req.Type != "photo" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Il contenuto non può essere vuoto
+	if req.Content == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// ------------------------------------------------------------------
+	// PASSO 4: Salviamo il messaggio nel database
+	// ------------------------------------------------------------------
+	message, err := rt.db.CreateMessage(
+		conversationID,
+		ctx.UserID,   // il mittente è l'utente autenticato
+		req.Content,
+		req.Type,
+		req.ReplyToID,
+	)
+	if err != nil {
+		ctx.Logger.WithError(err).Error("errore creazione messaggio")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	// ------------------------------------------------------------------
+	// PASSO 5: Rispondiamo con il messaggio creato
+	// ------------------------------------------------------------------
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated) // 201 Created
+	if err := json.NewEncoder(w).Encode(message); err != nil {
+		ctx.Logger.WithError(err).Error("errore encoding risposta")
+	}
+}
+
+// deleteMessage gestisce DELETE /conversations/:conversationId/messages/:messageId
+// Cancella un messaggio. Solo il mittente può cancellare il proprio messaggio.
+func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+
+	// Leggiamo i parametri dall'URL
+	conversationID := ps.ByName("conversationId")
+	messageID := ps.ByName("messageId")
+
+	if conversationID == "" || messageID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Cancelliamo il messaggio dal database
+	// Il database verificherà che ctx.UserID sia il mittente del messaggio
+	if err := rt.db.DeleteMessage(messageID, ctx.UserID); err != nil {
+		ctx.Logger.WithError(err).Error("errore cancellazione messaggio")
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+
+	// 204 No Content → cancellazione riuscita, niente da restituire
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// forwardMessage gestisce POST /conversations/:conversationId/messages/:messageId/forward
+// Inoltra un messaggio esistente in un'altra conversazione.
+func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+
+	// Leggiamo i parametri dall'URL
+	messageID := ps.ByName("messageId")
+	if messageID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Il body contiene l'ID della conversazione di destinazione
+	var req struct {
+		TargetConversationID string `json:"targetConversationId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		ctx.Logger.WithError(err).Error("errore lettura body")
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	if req.TargetConversationID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Inoltriamo il messaggio nella conversazione di destinazione
+	message, err := rt.db.ForwardMessage(messageID, req.TargetConversationID, ctx.UserID)
+	if err != nil {
+		ctx.Logger.WithError(err).Error("errore inoltro messaggio")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	// Rispondiamo con il nuovo messaggio inoltrato
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	if err := json.NewEncoder(w).Encode(message); err != nil {
+		ctx.Logger.WithError(err).Error("errore encoding risposta")
+	}
+}
+
+// commentMessage gestisce PUT /conversations/:conversationId/messages/:messageId/reactions/:reactionId
+// Aggiunge una reazione (emoji) a un messaggio.
+func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+
+	// Leggiamo i parametri dall'URL
+	messageID := ps.ByName("messageId")
+	reactionID := ps.ByName("reactionId")
+
+	if messageID == "" || reactionID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Il body contiene l'emoji della reazione
+	var req struct {
+		Reaction string `json:"reaction"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		ctx.Logger.WithError(err).Error("errore lettura body")
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	if req.Reaction == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Aggiungiamo la reazione nel database
+	if err := rt.db.AddReaction(messageID, ctx.UserID, req.Reaction); err != nil {
+		ctx.Logger.WithError(err).Error("errore aggiunta reazione")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	// 204 No Content → operazione riuscita
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// uncommentMessage gestisce DELETE /conversations/:conversationId/messages/:messageId/reactions/:reactionId
+// Rimuove una reazione da un messaggio.
+func (rt *_router) uncommentMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+
+	// Leggiamo i parametri dall'URL
+	messageID := ps.ByName("messageId")
+	reactionID := ps.ByName("reactionId")
+
+	if messageID == "" || reactionID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Rimuoviamo la reazione dal database
+	if err := rt.db.RemoveReaction(messageID, ctx.UserID, reactionID); err != nil {
+		ctx.Logger.WithError(err).Error("errore rimozione reazione")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	// 204 No Content → operazione riuscita
+	w.WriteHeader(http.StatusNoContent)
+}

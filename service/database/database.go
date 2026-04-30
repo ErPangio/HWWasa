@@ -1,132 +1,122 @@
 package database
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 )
 
-// AppDatabase è l'interfaccia che definisce tutte le operazioni
-// che possiamo fare sul database di WASAText.
-// Il layer API (api.go) conosce solo questa interfaccia,
-// non sa nulla di SQLite o di come i dati sono salvati fisicamente.
-type AppDatabase interface {
+// =============================================================================
+// INTERFACCIA PUBBLICA
+// =============================================================================
 
-	// --- Utenti ---
-	// CreateOrLoginUser crea un nuovo utente o lo restituisce se esiste già
+// AppDatabase è l'interfaccia che definisce tutte le operazioni sul database.
+// Il layer API conosce solo questa interfaccia, non sa nulla di SQLite.
+type AppDatabase interface {
+	// Utenti
 	CreateOrLoginUser(username string) (User, error)
-	// UpdateUsername aggiorna il nome di un utente
 	UpdateUsername(userID string, newUsername string) error
-	// UpdateUserPhoto aggiorna la foto profilo di un utente
 	UpdateUserPhoto(userID string, photoData []byte) error
-	// GetUser restituisce un utente dal suo ID
 	GetUser(userID string) (User, error)
 
-	// --- Conversazioni ---
-	// GetConversations restituisce tutte le conversazioni di un utente
+	// Conversazioni
 	GetConversations(userID string) ([]Conversation, error)
-	// GetConversation restituisce una singola conversazione
 	GetConversation(conversationID string, userID string) (Conversation, error)
 
-	// --- Messaggi ---
-	// CreateMessage salva un nuovo messaggio in una conversazione
+	// Messaggi
 	CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error)
-	// DeleteMessage cancella un messaggio
 	DeleteMessage(messageID string, userID string) error
-	// ForwardMessage inoltra un messaggio in un'altra conversazione
 	ForwardMessage(messageID string, targetConversationID string, senderID string) (Message, error)
 
-	// --- Reazioni ---
-	// AddReaction aggiunge una reazione a un messaggio
+	// Reazioni
 	AddReaction(messageID string, userID string, reaction string) error
-	// RemoveReaction rimuove una reazione da un messaggio
 	RemoveReaction(messageID string, userID string, reactionID string) error
 
-	// --- Gruppi ---
-	// AddMemberToGroup aggiunge un membro a un gruppo
+	// Gruppi
 	AddMemberToGroup(groupID string, userID string, requesterID string) error
-	// RemoveMemberFromGroup rimuove un membro da un gruppo
 	RemoveMemberFromGroup(groupID string, userID string) error
-	// UpdateGroupName aggiorna il nome di un gruppo
 	UpdateGroupName(groupID string, name string, userID string) error
-	// UpdateGroupPhoto aggiorna la foto di un gruppo
 	UpdateGroupPhoto(groupID string, photoData []byte, userID string) error
 
-	// --- Sistema ---
-	// Ping verifica che il database sia raggiungibile
+	// Sistema
 	Ping() error
 }
 
+// =============================================================================
+// STRUCT DEI DATI
+// =============================================================================
+
 // User rappresenta un utente nel database
 type User struct {
-	ID       string
-	Username string
-	Photo    []byte
+	ID       string `json:"id"`
+	Username string `json:"username"`
+	Photo    []byte `json:"photo,omitempty"`
 }
 
 // Conversation rappresenta una conversazione nel database
 type Conversation struct {
-	ID       string
-	Name     string
-	IsGroup  bool
-	Members  []User
-	Messages []Message
-	Photo    []byte
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	IsGroup  bool      `json:"isGroup"`
+	Members  []User    `json:"members"`
+	Messages []Message `json:"messages"`
+	Photo    []byte    `json:"photo,omitempty"`
 }
 
 // Message rappresenta un messaggio nel database
 type Message struct {
-	ID             string
-	ConversationID string
-	SenderID       string
-	Content        string
-	Type           string // "text" o "photo"
-	ReplyToID      *string
-	Timestamp      string
-	Reactions      []Reaction
+	ID             string     `json:"id"`
+	ConversationID string     `json:"conversationId"`
+	SenderID       string     `json:"senderId"`
+	Content        string     `json:"content"`
+	Type           string     `json:"type"`
+	ReplyToID      *string    `json:"replyTo,omitempty"`
+	Timestamp      string     `json:"timestamp"`
+	Reactions      []Reaction `json:"reactions"`
 }
 
 // Reaction rappresenta una reazione a un messaggio
 type Reaction struct {
-	ID       string
-	UserID   string
-	Reaction string
+	ID       string `json:"id"`
+	UserID   string `json:"userId"`
+	Reaction string `json:"reaction"`
 }
 
-// appdbimpl è la struttura concreta che implementa AppDatabase usando SQLite.
-// Il nome inizia con lettera minuscola quindi è privata al package database.
+// =============================================================================
+// STRUTTURA INTERNA E COSTRUTTORE
+// =============================================================================
+
+// appdbimpl è la struttura concreta che implementa AppDatabase con SQLite
 type appdbimpl struct {
 	c *sql.DB
 }
 
-// New crea una nuova istanza di AppDatabase collegata al database SQLite.
-// Crea anche tutte le tabelle necessarie se non esistono ancora.
+// New crea una nuova istanza di AppDatabase e crea le tabelle se non esistono
 func New(db *sql.DB) (AppDatabase, error) {
 	if db == nil {
 		return nil, errors.New("il database SQLite è obbligatorio")
 	}
 
 	// Abilitiamo le foreign keys in SQLite
-	// (di default SQLite non le controlla, dobbiamo abilitarle)
 	_, err := db.Exec("PRAGMA foreign_keys = ON")
 	if err != nil {
 		return nil, fmt.Errorf("errore abilitazione foreign keys: %w", err)
 	}
 
-	// Creiamo tutte le tabelle se non esistono ancora
-	err = createTables(db)
-	if err != nil {
+	// Creiamo le tabelle se non esistono
+	if err = createTables(db); err != nil {
 		return nil, fmt.Errorf("errore creazione tabelle: %w", err)
 	}
 
 	return &appdbimpl{c: db}, nil
 }
 
-// createTables crea tutte le tabelle del database se non esistono.
-// Viene chiamata una volta sola all'avvio del server.
+// createTables crea tutte le tabelle del database se non esistono ancora
 func createTables(db *sql.DB) error {
 
-	// Tabella degli utenti
+	// Tabella utenti
 	_, err := db.Exec(`
 		CREATE TABLE IF NOT EXISTS users (
 			id       TEXT PRIMARY KEY,
@@ -138,7 +128,7 @@ func createTables(db *sql.DB) error {
 		return fmt.Errorf("errore creazione tabella users: %w", err)
 	}
 
-	// Tabella delle conversazioni
+	// Tabella conversazioni
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS conversations (
 			id       TEXT PRIMARY KEY,
@@ -151,7 +141,7 @@ func createTables(db *sql.DB) error {
 		return fmt.Errorf("errore creazione tabella conversations: %w", err)
 	}
 
-	// Tabella dei membri delle conversazioni
+	// Tabella membri delle conversazioni
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS conversation_members (
 			conversation_id TEXT NOT NULL,
@@ -165,7 +155,7 @@ func createTables(db *sql.DB) error {
 		return fmt.Errorf("errore creazione tabella conversation_members: %w", err)
 	}
 
-	// Tabella dei messaggi
+	// Tabella messaggi
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS messages (
 			id              TEXT PRIMARY KEY,
@@ -183,7 +173,7 @@ func createTables(db *sql.DB) error {
 		return fmt.Errorf("errore creazione tabella messages: %w", err)
 	}
 
-	// Tabella delle reazioni ai messaggi
+	// Tabella reazioni
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS reactions (
 			id         TEXT PRIMARY KEY,
@@ -201,8 +191,371 @@ func createTables(db *sql.DB) error {
 	return nil
 }
 
-// Ping verifica che il database sia raggiungibile.
-// Viene chiamato da liveness.go per il controllo salute del server.
+// =============================================================================
+// SISTEMA
+// =============================================================================
+
+// Ping verifica che il database sia raggiungibile
 func (db *appdbimpl) Ping() error {
 	return db.c.Ping()
+}
+
+// generateUUID genera un identificatore univoco casuale
+func generateUUID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("%x-%x-%x-%x-%x",
+		b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+}
+
+// =============================================================================
+// UTENTI
+// =============================================================================
+
+// CreateOrLoginUser crea un nuovo utente o lo restituisce se esiste già
+func (db *appdbimpl) CreateOrLoginUser(username string) (User, error) {
+	// Cerchiamo se l'utente esiste già
+	var user User
+	err := db.c.QueryRow(
+		"SELECT id, username FROM users WHERE username = ?",
+		username,
+	).Scan(&user.ID, &user.Username)
+
+	if err == nil {
+		// L'utente esiste già
+		return user, nil
+	}
+
+	if !errors.Is(err, sql.ErrNoRows) {
+		// Errore inaspettato
+		return User{}, fmt.Errorf("errore ricerca utente: %w", err)
+	}
+
+	// L'utente non esiste, lo creiamo
+	newID := generateUUID()
+	_, err = db.c.Exec(
+		"INSERT INTO users (id, username) VALUES (?, ?)",
+		newID, username,
+	)
+	if err != nil {
+		return User{}, fmt.Errorf("errore creazione utente: %w", err)
+	}
+
+	return User{ID: newID, Username: username}, nil
+}
+
+// UpdateUsername aggiorna il nome utente
+func (db *appdbimpl) UpdateUsername(userID string, newUsername string) error {
+	_, err := db.c.Exec(
+		"UPDATE users SET username = ? WHERE id = ?",
+		newUsername, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("errore aggiornamento username: %w", err)
+	}
+	return nil
+}
+
+// UpdateUserPhoto aggiorna la foto profilo
+func (db *appdbimpl) UpdateUserPhoto(userID string, photoData []byte) error {
+	_, err := db.c.Exec(
+		"UPDATE users SET photo = ? WHERE id = ?",
+		photoData, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("errore aggiornamento foto: %w", err)
+	}
+	return nil
+}
+
+// GetUser recupera un utente tramite il suo ID
+func (db *appdbimpl) GetUser(userID string) (User, error) {
+	var user User
+	err := db.c.QueryRow(
+		"SELECT id, username, photo FROM users WHERE id = ?",
+		userID,
+	).Scan(&user.ID, &user.Username, &user.Photo)
+	if err != nil {
+		return User{}, fmt.Errorf("errore recupero utente: %w", err)
+	}
+	return user, nil
+}
+
+// =============================================================================
+// CONVERSAZIONI
+// =============================================================================
+
+// GetConversations restituisce tutte le conversazioni di un utente
+func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
+	rows, err := db.c.Query(`
+		SELECT c.id, c.name, c.is_group, c.photo
+		FROM conversations c
+		JOIN conversation_members cm ON c.id = cm.conversation_id
+		WHERE cm.user_id = ?
+		ORDER BY c.id
+	`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("errore query conversazioni: %w", err)
+	}
+	defer rows.Close()
+
+	var conversations []Conversation
+	for rows.Next() {
+		var conv Conversation
+		var isGroup int
+		if err := rows.Scan(&conv.ID, &conv.Name, &isGroup, &conv.Photo); err != nil {
+			return nil, fmt.Errorf("errore scan conversazione: %w", err)
+		}
+		conv.IsGroup = isGroup == 1
+		conv.Messages = []Message{}
+		conv.Members = []User{}
+		conversations = append(conversations, conv)
+	}
+	return conversations, nil
+}
+
+// GetConversation restituisce una singola conversazione con i suoi messaggi
+func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conversation, error) {
+
+	// Verifichiamo che l'utente sia membro della conversazione
+	var count int
+	err := db.c.QueryRow(`
+		SELECT COUNT(*) FROM conversation_members
+		WHERE conversation_id = ? AND user_id = ?
+	`, conversationID, userID).Scan(&count)
+	if err != nil || count == 0 {
+		return Conversation{}, fmt.Errorf("conversazione non trovata o accesso negato")
+	}
+
+	// Recuperiamo i dati della conversazione
+	var conv Conversation
+	var isGroup int
+	err = db.c.QueryRow(`
+		SELECT id, name, is_group, photo FROM conversations WHERE id = ?
+	`, conversationID).Scan(&conv.ID, &conv.Name, &isGroup, &conv.Photo)
+	if err != nil {
+		return Conversation{}, fmt.Errorf("errore recupero conversazione: %w", err)
+	}
+	conv.IsGroup = isGroup == 1
+
+	// Recuperiamo i membri della conversazione
+	memberRows, err := db.c.Query(`
+		SELECT u.id, u.username FROM users u
+		JOIN conversation_members cm ON u.id = cm.user_id
+		WHERE cm.conversation_id = ?
+	`, conversationID)
+	if err != nil {
+		return Conversation{}, fmt.Errorf("errore recupero membri: %w", err)
+	}
+	defer memberRows.Close()
+
+	conv.Members = []User{}
+	for memberRows.Next() {
+		var member User
+		if err := memberRows.Scan(&member.ID, &member.Username); err != nil {
+			return Conversation{}, fmt.Errorf("errore scan membro: %w", err)
+		}
+		conv.Members = append(conv.Members, member)
+	}
+
+	// Recuperiamo i messaggi della conversazione
+	msgRows, err := db.c.Query(`
+		SELECT id, conversation_id, sender_id, content, type, reply_to_id, timestamp
+		FROM messages WHERE conversation_id = ?
+		ORDER BY timestamp ASC
+	`, conversationID)
+	if err != nil {
+		return Conversation{}, fmt.Errorf("errore recupero messaggi: %w", err)
+	}
+	defer msgRows.Close()
+
+	conv.Messages = []Message{}
+	for msgRows.Next() {
+		var msg Message
+		if err := msgRows.Scan(
+			&msg.ID, &msg.ConversationID, &msg.SenderID,
+			&msg.Content, &msg.Type, &msg.ReplyToID, &msg.Timestamp,
+		); err != nil {
+			return Conversation{}, fmt.Errorf("errore scan messaggio: %w", err)
+		}
+		msg.Reactions = []Reaction{}
+		conv.Messages = append(conv.Messages, msg)
+	}
+
+	return conv, nil
+}
+
+// =============================================================================
+// MESSAGGI
+// =============================================================================
+
+// CreateMessage crea un nuovo messaggio nel database
+func (db *appdbimpl) CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error) {
+	id := generateUUID()
+	timestamp := time.Now().UTC().Format(time.RFC3339)
+
+	_, err := db.c.Exec(`
+		INSERT INTO messages (id, conversation_id, sender_id, content, type, reply_to_id, timestamp)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+	`, id, conversationID, senderID, content, msgType, replyToID, timestamp)
+	if err != nil {
+		return Message{}, fmt.Errorf("errore inserimento messaggio: %w", err)
+	}
+
+	return Message{
+		ID:             id,
+		ConversationID: conversationID,
+		SenderID:       senderID,
+		Content:        content,
+		Type:           msgType,
+		ReplyToID:      replyToID,
+		Timestamp:      timestamp,
+		Reactions:      []Reaction{},
+	}, nil
+}
+
+// DeleteMessage cancella un messaggio (solo se l'utente è il mittente)
+func (db *appdbimpl) DeleteMessage(messageID string, userID string) error {
+	result, err := db.c.Exec(
+		"DELETE FROM messages WHERE id = ? AND sender_id = ?",
+		messageID, userID,
+	)
+	if err != nil {
+		return fmt.Errorf("errore cancellazione messaggio: %w", err)
+	}
+
+	rows, _ := result.RowsAffected()
+	if rows == 0 {
+		return fmt.Errorf("messaggio non trovato o non sei il mittente")
+	}
+	return nil
+}
+
+// ForwardMessage inoltra un messaggio in un'altra conversazione
+func (db *appdbimpl) ForwardMessage(messageID string, targetConversationID string, senderID string) (Message, error) {
+	var original Message
+	err := db.c.QueryRow(
+		"SELECT content, type FROM messages WHERE id = ?",
+		messageID,
+	).Scan(&original.Content, &original.Type)
+	if err != nil {
+		return Message{}, fmt.Errorf("messaggio originale non trovato: %w", err)
+	}
+	return db.CreateMessage(targetConversationID, senderID, original.Content, original.Type, nil)
+}
+
+// AddReaction aggiunge una reazione a un messaggio
+func (db *appdbimpl) AddReaction(messageID string, userID string, reaction string) error {
+	id := generateUUID()
+	_, err := db.c.Exec(
+		"INSERT OR REPLACE INTO reactions (id, message_id, user_id, reaction) VALUES (?, ?, ?, ?)",
+		id, messageID, userID, reaction,
+	)
+	if err != nil {
+		return fmt.Errorf("errore aggiunta reazione: %w", err)
+	}
+	return nil
+}
+
+// RemoveReaction rimuove una reazione da un messaggio
+func (db *appdbimpl) RemoveReaction(messageID string, userID string, reactionID string) error {
+	_, err := db.c.Exec(
+		"DELETE FROM reactions WHERE id = ? AND user_id = ? AND message_id = ?",
+		reactionID, userID, messageID,
+	)
+	if err != nil {
+		return fmt.Errorf("errore rimozione reazione: %w", err)
+	}
+	return nil
+}
+
+// =============================================================================
+// GRUPPI
+// =============================================================================
+
+// AddMemberToGroup aggiunge un membro a un gruppo
+// Verifica che chi fa la richiesta (requesterID) sia già membro del gruppo
+func (db *appdbimpl) AddMemberToGroup(groupID string, userID string, requesterID string) error {
+
+	// Verifichiamo che chi fa la richiesta sia già membro del gruppo
+	var count int
+	err := db.c.QueryRow(`
+		SELECT COUNT(*) FROM conversation_members
+		WHERE conversation_id = ? AND user_id = ?
+	`, groupID, requesterID).Scan(&count)
+	if err != nil || count == 0 {
+		return fmt.Errorf("non sei membro di questo gruppo")
+	}
+
+	// Aggiungiamo il nuovo membro
+	_, err = db.c.Exec(`
+		INSERT OR IGNORE INTO conversation_members (conversation_id, user_id)
+		VALUES (?, ?)
+	`, groupID, userID)
+	if err != nil {
+		return fmt.Errorf("errore aggiunta membro: %w", err)
+	}
+	return nil
+}
+
+// RemoveMemberFromGroup rimuove un membro da un gruppo
+func (db *appdbimpl) RemoveMemberFromGroup(groupID string, userID string) error {
+	_, err := db.c.Exec(`
+		DELETE FROM conversation_members
+		WHERE conversation_id = ? AND user_id = ?
+	`, groupID, userID)
+	if err != nil {
+		return fmt.Errorf("errore rimozione membro: %w", err)
+	}
+	return nil
+}
+
+// UpdateGroupName aggiorna il nome di un gruppo
+// Verifica che chi fa la richiesta sia membro del gruppo
+func (db *appdbimpl) UpdateGroupName(groupID string, name string, userID string) error {
+
+	// Verifichiamo che l'utente sia membro del gruppo
+	var count int
+	err := db.c.QueryRow(`
+		SELECT COUNT(*) FROM conversation_members
+		WHERE conversation_id = ? AND user_id = ?
+	`, groupID, userID).Scan(&count)
+	if err != nil || count == 0 {
+		return fmt.Errorf("non sei membro di questo gruppo")
+	}
+
+	// Aggiorniamo il nome
+	_, err = db.c.Exec(
+		"UPDATE conversations SET name = ? WHERE id = ? AND is_group = 1",
+		name, groupID,
+	)
+	if err != nil {
+		return fmt.Errorf("errore aggiornamento nome gruppo: %w", err)
+	}
+	return nil
+}
+
+// UpdateGroupPhoto aggiorna la foto di un gruppo
+// Verifica che chi fa la richiesta sia membro del gruppo
+func (db *appdbimpl) UpdateGroupPhoto(groupID string, photoData []byte, userID string) error {
+
+	// Verifichiamo che l'utente sia membro del gruppo
+	var count int
+	err := db.c.QueryRow(`
+		SELECT COUNT(*) FROM conversation_members
+		WHERE conversation_id = ? AND user_id = ?
+	`, groupID, userID).Scan(&count)
+	if err != nil || count == 0 {
+		return fmt.Errorf("non sei membro di questo gruppo")
+	}
+
+	// Aggiorniamo la foto
+	_, err = db.c.Exec(
+		"UPDATE conversations SET photo = ? WHERE id = ? AND is_group = 1",
+		photoData, groupID,
+	)
+	if err != nil {
+		return fmt.Errorf("errore aggiornamento foto gruppo: %w", err)
+	}
+	return nil
 }
