@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"net/http"
-	"time"
 
 	"github.com/ErPangio/HWWasa/service/api/reqcontext"
 	"github.com/julienschmidt/httprouter"
@@ -12,8 +11,8 @@ import (
 // sendMessageRequest è il body JSON per inviare un messaggio
 type sendMessageRequest struct {
 	Content   string  `json:"content"`
-	Type      string  `json:"type"`      // "text" o "photo"
-	ReplyToID *string `json:"replyTo"`   // ID del messaggio a cui si risponde (opzionale)
+	Type      string  `json:"type"`    // "text" o "photo"
+	ReplyToID *string `json:"replyTo"` // ID del messaggio a cui si risponde (opzionale)
 }
 
 // sendMessage gestisce POST /conversations/:conversationId/messages
@@ -59,7 +58,7 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 	// ------------------------------------------------------------------
 	message, err := rt.db.CreateMessage(
 		conversationID,
-		ctx.UserID,   // il mittente è l'utente autenticato
+		ctx.UserID, // il mittente è l'utente autenticato
 		req.Content,
 		req.Type,
 		req.ReplyToID,

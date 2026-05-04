@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/ErPangio/HWWasa/service/api/reqcontext"
+	"github.com/ErPangio/HWWasa/service/database"
 	"github.com/julienschmidt/httprouter"
 )
 
