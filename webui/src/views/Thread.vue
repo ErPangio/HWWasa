@@ -52,30 +52,31 @@
           </div>
 
           <!-- AZIONI (appaiono al hover tramite CSS) -->
-          <div class="msg-actions d-flex gap-1 mt-1">
+          <div class="msg-actions d-flex gap-1 mt-1" @click.stop>
             <!-- Reaction -->
-            <button class="btn btn-sm btn-light py-0 px-1" @click="toggleReactionPicker(msg.id)" title="Reagisci">😀</button>
+            <button class="btn btn-sm btn-light py-0 px-1" @click.stop="toggleReactionPicker(msg.id)" title="Reagisci">😀</button>
             <!-- Forward -->
-            <button class="btn btn-sm btn-light py-0 px-1" @click="openForwardModal(msg)" title="Inoltra">↩</button>
+            <button class="btn btn-sm btn-light py-0 px-1" @click.stop="openForwardModal(msg)" title="Inoltra">↩</button>
             <!-- Elimina (solo miei messaggi) -->
             <button
               v-if="msg.senderId === authStore.identifier"
               class="btn btn-sm btn-danger py-0 px-1"
-              @click="deleteMessage(msg.id)"
+              @click.stop="deleteMessage(msg.id)"
               title="Elimina"
             >🗑</button>
           </div>
         </div>
 
-        <!-- EMOJI PICKER (appare solo per il messaggio attivo) -->
+        <!-- EMOJI PICKER -->
         <div v-if="activeReactionMsgId === msg.id"
-          class="bg-white border rounded p-2 mt-1 d-flex gap-2 shadow-sm">
-          <span
+        class="bg-white border rounded p-2 mt-1 d-flex gap-2 shadow-sm"
+        @click.stop>
+        <span
             v-for="emoji in availableEmojis"
             :key="emoji"
             style="cursor: pointer; font-size: 1.3rem;"
-            @click="sendReaction(msg.id, emoji)"
-          >{{ emoji }}</span>
+            @click.stop="sendReaction(msg.id, emoji)"
+        >{{ emoji }}</span>
         </div>
 
         <!-- REACTIONS ESISTENTI -->
@@ -229,13 +230,15 @@ const toggleReactionPicker = (messageId) => {
 const sendReaction = async (messageId, emoji) => {
   activeReactionMsgId.value = null
   try {
-    const reactionId = encodeURIComponent(emoji)
+    // Usiamo "reaction" come reactionId fisso nell'URL
+    // L'emoji va SOLO nel body, mai nell'URL
     await api.put(
-      `/conversations/${conversationId}/messages/${messageId}/reactions/${reactionId}`,
-      { emoji: emoji }
+      `/conversations/${conversationId}/messages/${messageId}/reactions/reaction`,
+      { reaction: emoji }
     )
     await fetchThread()
   } catch (error) {
+    console.error('Errore reaction:', error)
     alert('Impossibile aggiungere la reaction.')
   }
 }
