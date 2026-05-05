@@ -1,16 +1,23 @@
-import {createApp, reactive} from 'vue'
+import { createApp } from 'vue'
 import App from './App.vue'
 import router from './router'
-import axios from './services/axios.js';
+
+// Componenti globali (assumendo che tu li abbia in src/components/)
 import ErrorMsg from './components/ErrorMsg.vue'
 import LoadingSpinner from './components/LoadingSpinner.vue'
 
-import './assets/dashboard.css'
-import './assets/main.css'
+// Stile Bootstrap
+import 'bootstrap/dist/css/bootstrap.min.css'
+
+// Gestione dello Stato (Pinia)
+import { createPinia } from 'pinia'
 
 const app = createApp(App)
-app.config.globalProperties.$axios = axios;
-app.component("ErrorMsg", ErrorMsg);
-app.component("LoadingSpinner", LoadingSpinner);
+
+app.use(createPinia())
 app.use(router)
+
+app.component("ErrorMsg", ErrorMsg)
+app.component("LoadingSpinner", LoadingSpinner)
+
 app.mount('#app')
