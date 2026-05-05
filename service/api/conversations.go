@@ -9,6 +9,39 @@ import (
 	"github.com/julienschmidt/httprouter"
 )
 
+// Crea una nuova conversazione diretta con un altro utente
+func (rt *_router) createConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	// 1. Leggiamo il body della richiesta
+	var body struct {
+		RecipientUsername string `json:"recipientUsername"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "Payload JSON non valido", http.StatusBadRequest)
+		return
+	}
+	if body.RecipientUsername == "" {
+		http.Error(w, "Il campo 'recipientUsername' è obbligatorio", http.StatusBadRequest)
+		return
+	}
+
+	// 2. Chiamiamo la funzione del database che abbiamo appena creato
+	// ctx.UserID contiene l'UUID dell'utente loggato (estratto dal Bearer token)
+	conversation, err := rt.db.CreateConversation(ctx.UserID, body.RecipientUsername)
+	if err != nil {
+		// Se il destinatario non esiste, mandiamo 404
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+
+	// 3. Rispondiamo con la conversazione creata in formato JSON
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated) // 201 Created
+	if err := json.NewEncoder(w).Encode(conversation); err != nil {
+		http.Error(w, "Errore serializzazione risposta", http.StatusInternalServerError)
+		return
+	}
+}
+
 // getMyConversations gestisce GET /conversations
 // Restituisce la lista di tutte le conversazioni dell'utente autenticato.
 func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {

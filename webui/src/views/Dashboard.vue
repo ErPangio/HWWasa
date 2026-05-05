@@ -105,19 +105,43 @@ const handleLogout = () => {
 }
 
 // Funzione REALE per iniziare una nuova chat
-// Funzione simulata per iniziare una chat
-// Non facciamo chiamate al backend qui, ma andiamo direttamente alla chat.
-// La conversazione verrà creata sul DB quando invii il primo messaggio.
-const startNewConversation = () => {
+const startNewConversation = async () => {
   const targetUser = searchQuery.value.trim()
   if (!targetUser) return
-  
-  // Resetta la barra di ricerca
-  searchQuery.value = ''
-  
-  // Reindirizza l'utente alla vista Chat (Thread), usando l'username cercato come ID
-  router.push({ name: 'Thread', params: { id: targetUser } })
+
+  isLoading.value = true
+  errorMessage.value = ''
+
+  try {
+    // Chiamata POST /conversations al backend Go
+    // Il backend cerca l'utente per username e crea la conversazione
+    const response = await api.post('/conversations', {
+      recipientUsername: targetUser
+    })
+
+    // Il backend risponde con l'oggetto conversazione che contiene l'ID
+    const newConvId = response.data.id
+
+    // Puliamo la barra di ricerca
+    searchQuery.value = ''
+
+    // Navighiamo alla chat appena creata usando l'ID reale (non lo username!)
+    router.push({ name: 'Thread', params: { id: newConvId } })
+
+  } catch (error) {
+    console.error("Errore creazione conversazione:", error)
+    if (error.response && error.response.status === 404) {
+      errorMessage.value = `Utente "${targetUser}" non trovato. Assicurati che si sia già loggato almeno una volta!`
+    } else if (error.response && error.response.status === 400) {
+      errorMessage.value = 'Richiesta non valida. Controlla il nome utente.'
+    } else {
+      errorMessage.value = 'Impossibile creare la conversazione. Server non raggiungibile.'
+    }
+  } finally {
+    isLoading.value = false
+  }
 }
+
 // Utility: Prende l'iniziale per l'avatar circolare
 const getInitial = (name) => {
   return name && name.length > 0 ? name.charAt(0).toUpperCase() : '?'

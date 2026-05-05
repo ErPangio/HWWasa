@@ -22,6 +22,8 @@ type AppDatabase interface {
 	GetUser(userID string) (User, error)
 
 	// Conversazioni
+	// All'interno di AppDatabase interface, aggiungi questa riga:
+	CreateConversation(creatorID string, recipientUsername string) (Conversation, error)
 	GetConversations(userID string) ([]Conversation, error)
 	GetConversation(conversationID string, userID string) (Conversation, error)
 
@@ -285,31 +287,106 @@ func (db *appdbimpl) GetUser(userID string) (User, error) {
 // CONVERSAZIONI
 // =============================================================================
 
+// CreateConversation crea una nuova conversazione diretta tra due utenti
+func (db *appdbimpl) CreateConversation(creatorID string, recipientUsername string) (Conversation, error) {
+	// 1. Troviamo l'ID del destinatario tramite il suo username
+	var recipient User
+	err := db.c.QueryRow(
+		"SELECT id, username FROM users WHERE username = ?",
+		recipientUsername,
+	).Scan(&recipient.ID, &recipient.Username)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Conversation{}, fmt.Errorf("utente '%s' non trovato", recipientUsername)
+		}
+		return Conversation{}, fmt.Errorf("errore ricerca utente: %w", err)
+	}
+
+	// 2. Verifichiamo se esiste già una conversazione diretta tra questi due utenti
+	var existingID string
+	err = db.c.QueryRow(`
+        SELECT cm1.conversation_id
+        FROM conversation_members cm1
+        JOIN conversation_members cm2 ON cm1.conversation_id = cm2.conversation_id
+        JOIN conversations c ON c.id = cm1.conversation_id
+        WHERE cm1.user_id = ? AND cm2.user_id = ? AND c.is_group = 0
+    `, creatorID, recipient.ID).Scan(&existingID)
+	if err == nil {
+		// La conversazione esiste già: la restituiamo senza crearne una duplicata
+		return Conversation{ID: existingID, Name: recipient.Username, IsGroup: false, Members: []User{}, Messages: []Message{}}, nil
+	}
+
+	// 3. Creiamo la nuova conversazione
+	convID := generateUUID()
+	_, err = db.c.Exec(
+		"INSERT INTO conversations (id, name, is_group) VALUES (?, ?, 0)",
+		convID, recipient.Username,
+	)
+	if err != nil {
+		return Conversation{}, fmt.Errorf("errore creazione conversazione: %w", err)
+	}
+
+	// 4. Aggiungiamo entrambi i membri
+	_, err = db.c.Exec(
+		"INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?), (?, ?)",
+		convID, creatorID,
+		convID, recipient.ID,
+	)
+	if err != nil {
+		return Conversation{}, fmt.Errorf("errore aggiunta membri: %w", err)
+	}
+
+	return Conversation{
+		ID:       convID,
+		Name:     recipient.Username,
+		IsGroup:  false,
+		Members:  []User{},
+		Messages: []Message{},
+	}, nil
+}
+
 // GetConversations restituisce tutte le conversazioni di un utente
 func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 	rows, err := db.c.Query(`
-		SELECT c.id, c.name, c.is_group, c.photo
-		FROM conversations c
-		JOIN conversation_members cm ON c.id = cm.conversation_id
-		WHERE cm.user_id = ?
-		ORDER BY c.id
-	`, userID)
+        SELECT c.id, c.name, c.is_group, c.photo
+        FROM conversations c
+        JOIN conversation_members cm ON c.id = cm.conversation_id
+        WHERE cm.user_id = ?
+        ORDER BY c.id
+    `, userID)
 	if err != nil {
-		return nil, fmt.Errorf("errore query conversazioni: %w", err)
+		return nil, fmt.Errorf("errore recupero conversazioni: %w", err)
 	}
 	defer rows.Close()
 
 	var conversations []Conversation
 	for rows.Next() {
 		var conv Conversation
-		var isGroup int
-		if err := rows.Scan(&conv.ID, &conv.Name, &isGroup, &conv.Photo); err != nil {
+		var photo []byte
+		if err := rows.Scan(&conv.ID, &conv.Name, &conv.IsGroup, &photo); err != nil {
 			return nil, fmt.Errorf("errore scan conversazione: %w", err)
 		}
-		conv.IsGroup = isGroup == 1
-		conv.Messages = []Message{}
-		conv.Members = []User{}
+		conv.Photo = photo
+
+		// Per le chat DIRETTE (non gruppi), il nome deve essere
+		// l'username dell'ALTRO membro, non il nostro
+		if !conv.IsGroup {
+			var otherUsername string
+			err := db.c.QueryRow(`
+                SELECT u.username
+                FROM users u
+                JOIN conversation_members cm ON u.id = cm.user_id
+                WHERE cm.conversation_id = ? AND cm.user_id != ?
+            `, conv.ID, userID).Scan(&otherUsername)
+			if err == nil {
+				conv.Name = otherUsername
+			}
+		}
+
 		conversations = append(conversations, conv)
+	}
+	if conversations == nil {
+		conversations = []Conversation{}
 	}
 	return conversations, nil
 }
@@ -337,6 +414,20 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 		return Conversation{}, fmt.Errorf("errore recupero conversazione: %w", err)
 	}
 	conv.IsGroup = isGroup == 1
+
+	// impostiamo il nome della conversazione: se è una chat diretta, deve essere l'username dell'altro membro
+	if !conv.IsGroup {
+		var otherUsername string
+		err := db.c.QueryRow(`
+			SELECT u.username
+			FROM users u
+			JOIN conversation_members cm ON u.id = cm.user_id
+			WHERE cm.conversation_id = ? AND cm.user_id != ?
+		`, conv.ID, userID).Scan(&otherUsername)
+		if err == nil {
+			conv.Name = otherUsername
+		}
+	}
 
 	// Recuperiamo i membri della conversazione
 	memberRows, err := db.c.Query(`

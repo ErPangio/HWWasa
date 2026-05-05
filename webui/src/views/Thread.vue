@@ -1,185 +1,287 @@
 <!-- src/views/Thread.vue -->
 <template>
   <div class="container mt-4 d-flex flex-column" style="height: 85vh;">
-    
-    <!-- HEADER DELLA CHAT -->
+
+    <!-- HEADER -->
     <div class="d-flex align-items-center mb-3 pb-3 border-bottom">
-      <button class="btn btn-outline-secondary me-3" @click="goBack">
-        ← Indietro
-      </button>
-      <div>
-        <h4 class="mb-0">{{ conversationName || 'Caricamento...' }}</h4>
-      </div>
+      <button class="btn btn-outline-secondary me-3" @click="goBack">← Indietro</button>
+      <h4 class="mb-0">{{ conversationName || '...' }}</h4>
     </div>
 
-    <!-- ERRORI E CARICAMENTO GLOBALI -->
     <LoadingSpinner v-if="isLoading" />
     <ErrorMsg v-if="errorMessage" :msg="errorMessage" />
 
-    <!-- AREA MESSAGGI (Scrollabile) -->
+    <!-- AREA MESSAGGI -->
     <div class="flex-grow-1 overflow-auto mb-3 p-3 bg-light rounded border" id="messages-container">
       <div v-if="messages.length === 0 && !isLoading" class="text-center text-muted mt-5">
-        Nessun messaggio in questa conversazione. Scrivi qualcosa!
+        Nessun messaggio. Scrivi tu il primo!
       </div>
 
-      <!-- Ciclo sui messaggi (ordinati dal basso verso l'alto o viceversa a seconda dell'implementazione) -->
-      <div 
-        v-for="msg in messages" 
-        :key="msg.id" 
+      <div
+        v-for="msg in messages"
+        :key="msg.id"
         class="mb-3 d-flex flex-column"
         :class="msg.senderId === authStore.identifier ? 'align-items-end' : 'align-items-start'"
       >
-        <!-- BUBBLE DEL MESSAGGIO -->
-        <div 
-          class="p-2 rounded text-white"
+        <!-- BUBBLE MESSAGGIO -->
+        <div
+          class="p-2 rounded text-white shadow-sm bubble"
           :class="msg.senderId === authStore.identifier ? 'bg-primary' : 'bg-secondary'"
           style="max-width: 75%;"
         >
           <!-- Nome mittente (solo se non sono io) -->
           <small v-if="msg.senderId !== authStore.identifier" class="d-block fw-bold text-warning mb-1">
-            {{ msg.senderName }}
+            {{ msg.senderName || 'Utente' }}
           </small>
-          
-          <!-- Contenuto del messaggio -->
+
+          <!-- Testo -->
           <span>{{ msg.content }}</span>
-          
-          <!-- Orario e Spunte (solo per i miei messaggi) -->
-          <div class="text-end mt-1" style="font-size: 0.75rem; opacity: 0.8;">
+
+          <!-- Indicatore "inoltrato" -->
+          <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
+            ↩ Inoltrato
+          </div>
+
+          <!-- Orario e spunte -->
+          <div class="text-end mt-1" style="font-size: 0.70rem; opacity: 0.8;">
             {{ formatDate(msg.timestamp) }}
             <span v-if="msg.senderId === authStore.identifier" class="ms-1">
-              <!-- Renderizziamo le spunte in base allo stato fornito dal server -->
               <span v-if="msg.status === 'read'">✓✓</span>
-              <span v-else-if="msg.status === 'received'">✓</span>
+              <span v-else>✓</span>
             </span>
+          </div>
+
+          <!-- AZIONI (appaiono al hover tramite CSS) -->
+          <div class="msg-actions d-flex gap-1 mt-1">
+            <!-- Reaction -->
+            <button class="btn btn-sm btn-light py-0 px-1" @click="toggleReactionPicker(msg.id)" title="Reagisci">😀</button>
+            <!-- Forward -->
+            <button class="btn btn-sm btn-light py-0 px-1" @click="openForwardModal(msg)" title="Inoltra">↩</button>
+            <!-- Elimina (solo miei messaggi) -->
+            <button
+              v-if="msg.senderId === authStore.identifier"
+              class="btn btn-sm btn-danger py-0 px-1"
+              @click="deleteMessage(msg.id)"
+              title="Elimina"
+            >🗑</button>
           </div>
         </div>
 
-        <!-- REAZIONI AL MESSAGGIO (sotto il bubble) -->
-        <div v-if="msg.reactions && msg.reactions.length > 0" class="mt-1 bg-white border rounded px-1" style="font-size: 0.8rem; width: fit-content;">
-          <span v-for="(reaction, index) in msg.reactions" :key="index" class="me-1">
+        <!-- EMOJI PICKER (appare solo per il messaggio attivo) -->
+        <div v-if="activeReactionMsgId === msg.id"
+          class="bg-white border rounded p-2 mt-1 d-flex gap-2 shadow-sm">
+          <span
+            v-for="emoji in availableEmojis"
+            :key="emoji"
+            style="cursor: pointer; font-size: 1.3rem;"
+            @click="sendReaction(msg.id, emoji)"
+          >{{ emoji }}</span>
+        </div>
+
+        <!-- REACTIONS ESISTENTI -->
+        <div
+          v-if="msg.reactions && msg.reactions.length > 0"
+          class="bg-white border rounded px-2 py-1 mt-1 d-flex flex-wrap gap-1"
+          style="font-size: 0.85rem; width: fit-content;"
+        >
+          <span v-for="(reaction, i) in msg.reactions" :key="i">
             {{ reaction.emoji }} <small class="text-muted">{{ reaction.username }}</small>
           </span>
         </div>
+
       </div>
     </div>
 
-    <!-- AREA INPUT PER INVIARE UN MESSAGGIO -->
+    <!-- FORM INVIO MESSAGGIO -->
     <form @submit.prevent="sendMessage" class="d-flex mt-auto">
-      <input 
-        type="text" 
-        class="form-control me-2" 
-        placeholder="Scrivi un messaggio..." 
-        v-model.trim="newMessageText"
+      <input
+        type="text"
+        class="form-control me-2"
+        placeholder="Scrivi un messaggio..."
+        v-model.trim="newMessage"
         required
         :disabled="isSending"
       >
-      <button type="submit" class="btn btn-primary" :disabled="isSending">
-        <span v-if="!isSending">Invia</span>
-        <span v-else>...</span>
+      <button type="submit" class="btn btn-primary" :disabled="isSending || !newMessage">
+        {{ isSending ? '...' : 'Invia' }}
       </button>
     </form>
+
+    <!-- MODALE FORWARD -->
+    <div v-if="showForwardModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Inoltra messaggio</h5>
+            <button class="btn-close" @click="showForwardModal = false"></button>
+          </div>
+          <div class="modal-body">
+            <p class="text-muted">Messaggio: <em>"{{ msgToForward?.content }}"</em></p>
+            <label class="form-label">ID Conversazione di destinazione</label>
+            <input
+              type="text"
+              class="form-control"
+              v-model="forwardTargetId"
+              placeholder="Incolla qui l'UUID della conversazione"
+            />
+            <div class="form-text">Puoi trovare l'ID nell'URL quando sei dentro una chat.</div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" @click="showForwardModal = false">Annulla</button>
+            <button class="btn btn-primary" @click="forwardMessage" :disabled="!forwardTargetId">Inoltra</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import api from '../services/api' // La nostra istanza Axios
+import api from '../services/api'
 
-// Recuperiamo rotta, router e store
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-
-// L'id della conversazione viene passato dall'URL (es. /conversations/123)
 const conversationId = route.params.id
 
-// Stato reattivo
+// Stato generale
 const conversationName = ref('')
 const messages = ref([])
 const isLoading = ref(true)
 const isSending = ref(false)
 const errorMessage = ref('')
-const newMessageText = ref('')
+const newMessage = ref('')
+
+// Stato reactions
+const activeReactionMsgId = ref(null)
+const availableEmojis = ['👍', '❤️', '😂', '😮', '😢', '🔥']
+
+// Stato forward
+const showForwardModal = ref(false)
+const msgToForward = ref(null)
+const forwardTargetId = ref('')
 
 onMounted(async () => {
   await fetchThread()
 })
 
+// Carica messaggi della chat
 const fetchThread = async () => {
   isLoading.value = true
   errorMessage.value = ''
   try {
-    // Chiamata GET /conversations/:id per recuperare i messaggi e i dettagli
     const response = await api.get(`/conversations/${conversationId}`)
-    
-    // Assumiamo che la risposta contenga name e un array di messages
     conversationName.value = response.data.name || 'Chat'
-    
-    // Gestione dell'ordine (il server potrebbe già darli in reverse chronological order)
-    // Se necessario invertiamo l'array o lo ordiniamo per data
     messages.value = response.data.messages || []
-    
-    // Scrolliamo verso il basso dopo aver caricato
     scrollToBottom()
   } catch (error) {
-    console.error("Errore caricamento thread:", error)
-    errorMessage.value = "Impossibile caricare i messaggi."
+    if (error.response && error.response.status === 404) {
+      conversationName.value = conversationId
+      messages.value = []
+    } else {
+      errorMessage.value = 'Impossibile caricare i messaggi.'
+    }
   } finally {
     isLoading.value = false
   }
 }
 
+// Invia nuovo messaggio
 const sendMessage = async () => {
-  if (!newMessageText.value) return
+  if (!newMessage.value) return
   isSending.value = true
-  
   try {
-    // POST /conversations/:id/messages come da OpenAPI
     await api.post(`/conversations/${conversationId}/messages`, {
-      content: newMessageText.value,
+      content: newMessage.value,
       type: 'text'
     })
-    
-    // Svuotiamo l'input
-    newMessageText.value = ''
-    
-    // Ricarichiamo la chat per vedere il nuovo messaggio
+    newMessage.value = ''
     await fetchThread()
   } catch (error) {
-    console.error("Errore invio messaggio:", error)
-    alert("Impossibile inviare il messaggio.")
+    alert('Impossibile inviare il messaggio.')
   } finally {
     isSending.value = false
   }
 }
 
-const goBack = () => {
-  router.push({ name: 'Dashboard' })
+// Elimina messaggio
+const deleteMessage = async (messageId) => {
+  if (!confirm('Sei sicuro di voler eliminare questo messaggio?')) return
+  try {
+    await api.delete(`/conversations/${conversationId}/messages/${messageId}`)
+    // Rimuove il messaggio dalla lista senza ricaricare tutto
+    messages.value = messages.value.filter(m => m.id !== messageId)
+  } catch (error) {
+    alert('Impossibile eliminare il messaggio.')
+  }
 }
+
+// Apri/chiudi picker emoji
+const toggleReactionPicker = (messageId) => {
+  activeReactionMsgId.value = activeReactionMsgId.value === messageId ? null : messageId
+}
+
+// Invia reaction
+const sendReaction = async (messageId, emoji) => {
+  activeReactionMsgId.value = null
+  try {
+    const reactionId = encodeURIComponent(emoji)
+    await api.put(
+      `/conversations/${conversationId}/messages/${messageId}/reactions/${reactionId}`,
+      { emoji: emoji }
+    )
+    await fetchThread()
+  } catch (error) {
+    alert('Impossibile aggiungere la reaction.')
+  }
+}
+
+// Apri modale forward
+const openForwardModal = (msg) => {
+  msgToForward.value = msg
+  forwardTargetId.value = ''
+  showForwardModal.value = true
+}
+
+// Esegui forward
+const forwardMessage = async () => {
+  if (!forwardTargetId.value || !msgToForward.value) return
+  try {
+    await api.post(
+      `/conversations/${conversationId}/messages/${msgToForward.value.id}/forward`,
+      { targetConversationId: forwardTargetId.value }
+    )
+    showForwardModal.value = false
+    alert('Messaggio inoltrato con successo!')
+  } catch (error) {
+    alert('Impossibile inoltrare il messaggio.')
+  }
+}
+
+const goBack = () => router.push({ name: 'Dashboard' })
 
 const formatDate = (isoString) => {
   if (!isoString) return ''
-  const date = new Date(isoString)
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(isoString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
-// Utility per forzare lo scroll in basso al caricamento dei messaggi
-const scrollToBottom = () => {
-  setTimeout(() => {
-    const container = document.getElementById('messages-container')
-    if (container) {
-      container.scrollTop = container.scrollHeight
-    }
-  }, 100) // Piccolo delay per dar tempo a Vue di renderizzare il DOM
+const scrollToBottom = async () => {
+  await nextTick()
+  const container = document.getElementById('messages-container')
+  if (container) container.scrollTop = container.scrollHeight
 }
 </script>
 
 <style scoped>
-/* Aggiungiamo un leggero bordo alla chat e nascondiamo la scrollbar per eleganza (opzionale) */
-#messages-container {
-  scrollbar-width: thin;
+.msg-actions {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.bubble:hover .msg-actions {
+  opacity: 1;
 }
 </style>
