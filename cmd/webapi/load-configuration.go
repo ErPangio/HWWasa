@@ -44,7 +44,7 @@ func loadConfiguration() (WebAPIConfiguration, error) {
 	if err := conf.Parse(os.Args[1:], "WASATEXT", &cfg); err != nil {
 		if errors.Is(err, conf.ErrHelpWanted) {
 			usage, _ := conf.Usage("WASATEXT", &cfg)
-			fmt.Println(usage)
+			_, _ = fmt.Fprintln(os.Stdout, usage)
 			return cfg, ErrHelpWanted
 		}
 		return cfg, err

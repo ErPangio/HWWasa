@@ -69,14 +69,14 @@
 
         <!-- EMOJI PICKER -->
         <div v-if="activeReactionMsgId === msg.id"
-        class="bg-white border rounded p-2 mt-1 d-flex gap-2 shadow-sm"
-        @click.stop>
-        <span
-            v-for="emoji in availableEmojis"
-            :key="emoji"
-            style="cursor: pointer; font-size: 1.3rem;"
-            @click.stop="sendReaction(msg.id, emoji)"
-        >{{ emoji }}</span>
+            class="bg-white border rounded p-2 mt-1 d-flex gap-2 shadow-sm"
+            @click.stop>
+            <span
+                v-for="emoji in availableEmojis"
+                :key="emoji.value"
+                style="cursor: pointer; font-size: 1.3rem;"
+                @click.stop="sendReaction(msg.id, emoji.value)"
+            >{{ emoji.label }}</span>
         </div>
 
         <!-- REACTIONS ESISTENTI -->
@@ -159,7 +159,14 @@ const newMessage = ref('')
 
 // Stato reactions
 const activeReactionMsgId = ref(null)
-const availableEmojis = ['👍', '❤️', '😂', '😮', '😢', '🔥']
+const availableEmojis = [
+  { label: '👍', value: 'like' },
+  { label: '❤️', value: 'heart' },
+  { label: '😂', value: 'laugh' },
+  { label: '😮', value: 'wow' },
+  { label: '😢', value: 'sad' },
+  { label: '🔥', value: 'fire' },
+]
 
 // Stato forward
 const showForwardModal = ref(false)
@@ -227,14 +234,13 @@ const toggleReactionPicker = (messageId) => {
 }
 
 // Invia reaction
-const sendReaction = async (messageId, emoji) => {
+const sendReaction = async (messageId, reactionValue) => {
   activeReactionMsgId.value = null
   try {
-    // Usiamo "reaction" come reactionId fisso nell'URL
-    // L'emoji va SOLO nel body, mai nell'URL
+    // Nell'URL usiamo il valore testuale (like, heart, ecc.) - nessun carattere speciale!
     await api.put(
-      `/conversations/${conversationId}/messages/${messageId}/reactions/reaction`,
-      { reaction: emoji }
+      `/conversations/${conversationId}/messages/${messageId}/reactions/${reactionValue}`,
+      { reaction: reactionValue }
     )
     await fetchThread()
   } catch (error) {
@@ -242,7 +248,6 @@ const sendReaction = async (messageId, emoji) => {
     alert('Impossibile aggiungere la reaction.')
   }
 }
-
 // Apri modale forward
 const openForwardModal = (msg) => {
   msgToForward.value = msg
