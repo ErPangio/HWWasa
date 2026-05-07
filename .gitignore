@@ -1,0 +1,9 @@
+
+# Eseguibili
+webapi
+webapi.exe
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
