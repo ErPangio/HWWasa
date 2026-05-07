@@ -13,6 +13,7 @@ func (rt *_router) Handler() http.Handler {
 	// ROTTE PROTETTE - Utenti
 	rt.router.PUT("/users/:userId", rt.wrap(rt.setMyUserName))
 	rt.router.PUT("/users/:userId/photo", rt.wrap(rt.setMyPhoto))
+	rt.router.GET("/users", rt.wrap(rt.getUsers))
 
 	// ROTTE PROTETTE - Conversazioni
 	// Aggiungi questa riga nel blocco delle rotte protette:
@@ -31,6 +32,8 @@ func (rt *_router) Handler() http.Handler {
 		rt.wrap(rt.commentMessage))
 	rt.router.DELETE("/conversations/:conversationId/messages/:messageId/reactions/:reactionId",
 		rt.wrap(rt.uncommentMessage))
+	rt.router.PUT("/conversations/:conversationId/messages/:messageId/status",
+		rt.wrap(rt.updateMessageStatus))
 
 	// ROTTE PROTETTE - Gruppi
 	rt.router.PUT("/groups/:groupId/members/:userId", rt.wrap(rt.addToGroup))

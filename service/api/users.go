@@ -135,3 +135,25 @@ func (rt *_router) setMyPhoto(w http.ResponseWriter, r *http.Request, ps httprou
 	// 204 significa "ok, ho fatto tutto, non ho niente da dirti"
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// getUsers gestisce GET /users?username=... e restituisce la lista utenti filtrata
+func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	// Legge il parametro query ?username=
+	username := r.URL.Query().Get("username")
+	if username == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Cerca gli utenti nel database
+	users, err := rt.db.SearchUsers(username)
+	if err != nil {
+		ctx.Logger.WithError(err).Error("getUsers: errore nel database")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	// Risponde con la lista in formato JSON
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(users)
+}

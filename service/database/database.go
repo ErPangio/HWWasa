@@ -20,6 +20,7 @@ type AppDatabase interface {
 	UpdateUsername(userID string, newUsername string) error
 	UpdateUserPhoto(userID string, photoData []byte) error
 	GetUser(userID string) (User, error)
+	SearchUsers(username string) ([]User, error)
 
 	// Conversazioni
 	// All'interno di AppDatabase interface, aggiungi questa riga:
@@ -31,6 +32,7 @@ type AppDatabase interface {
 	CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error)
 	DeleteMessage(messageID string, userID string) error
 	ForwardMessage(messageID string, targetConversationID string, senderID string) (Message, error)
+	UpdateMessageStatus(messageID string, userID string, status string) error
 
 	// Reazioni
 	AddReaction(messageID string, userID string, reaction string) error
@@ -280,6 +282,28 @@ func (db *appdbimpl) GetUser(userID string) (User, error) {
 		return User{}, fmt.Errorf("errore recupero utente: %w", err)
 	}
 	return user, nil
+}
+
+// SearchUsers cerca utenti per username (ricerca parziale)
+func (db *appdbimpl) SearchUsers(username string) ([]User, error) {
+	rows, err := db.c.Query(
+		`SELECT id, username FROM users WHERE username LIKE ?`,
+		"%"+username+"%",
+	)
+	if err != nil {
+		return nil, fmt.Errorf("SearchUsers: errore query: %w", err)
+	}
+	defer rows.Close()
+
+	var users []User
+	for rows.Next() {
+		var u User
+		if err := rows.Scan(&u.ID, &u.Username); err != nil {
+			return nil, fmt.Errorf("SearchUsers: errore scan: %w", err)
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
 }
 
 // =============================================================================
@@ -602,6 +626,18 @@ func (db *appdbimpl) RemoveReaction(messageID string, userID string, reactionID 
 	)
 	if err != nil {
 		return fmt.Errorf("errore rimozione reazione: %w", err)
+	}
+	return nil
+}
+
+// UpdateMessageStatus aggiorna lo stato di un messaggio (es. "read", "delivered")
+func (db *appdbimpl) UpdateMessageStatus(messageID string, userID string, status string) error {
+	_, err := db.c.Exec(
+		`UPDATE messages SET status = ? WHERE id = ?`,
+		status, messageID,
+	)
+	if err != nil {
+		return fmt.Errorf("UpdateMessageStatus: errore aggiornamento: %w", err)
 	}
 	return nil
 }

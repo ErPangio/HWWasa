@@ -208,3 +208,31 @@ func (rt *_router) uncommentMessage(w http.ResponseWriter, r *http.Request, ps h
 	// 204 No Content → operazione riuscita
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// updateMessageStatus gestisce PUT /conversations/:conversationId/messages/:messageId/status
+func (rt *_router) updateMessageStatus(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	messageID := ps.ByName("messageId")
+
+	// Legge il body JSON con il nuovo status
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	if req.Status == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	// Aggiorna lo stato nel database
+	userID := ctx.UserID
+	if err := rt.db.UpdateMessageStatus(messageID, userID, req.Status); err != nil {
+		ctx.Logger.WithError(err).Error("updateMessageStatus: errore nel database")
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
