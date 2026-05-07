@@ -79,7 +79,7 @@ func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps http
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(http.StatusNoContent)
 	if err := json.NewEncoder(w).Encode(user); err != nil {
 		ctx.Logger.WithError(err).Error("errore encoding risposta")
 	}

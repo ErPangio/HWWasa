@@ -56,7 +56,7 @@ type AppDatabase interface {
 type User struct {
 	ID       string `json:"id"`
 	Username string `json:"username"`
-	Photo    []byte `json:"photo,omitempty"`
+	Photo    []byte `json:"-"`
 }
 
 // Conversation rappresenta una conversazione nel database
@@ -66,7 +66,7 @@ type Conversation struct {
 	IsGroup  bool      `json:"isGroup"`
 	Members  []User    `json:"members"`
 	Messages []Message `json:"messages"`
-	Photo    []byte    `json:"photo,omitempty"`
+	Photo    []byte    `json:"-"`
 }
 
 // Message rappresenta un messaggio nel database
@@ -77,6 +77,7 @@ type Message struct {
 	Content        string     `json:"content"`
 	Type           string     `json:"type"`
 	ReplyToID      *string    `json:"replyTo,omitempty"`
+	Status         string     `json:"status,omitempty"`
 	Timestamp      string     `json:"timestamp"`
 	Reactions      []Reaction `json:"reactions"`
 }

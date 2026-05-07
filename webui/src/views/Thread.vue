@@ -75,7 +75,7 @@
                 v-for="emoji in availableEmojis"
                 :key="emoji.value"
                 style="cursor: pointer; font-size: 1.3rem;"
-                @click.stop="sendReaction(msg.id, emoji.value)"
+                @click.stop="sendReaction(msg.id, emoji.label)"
             >{{ emoji.label }}</span>
         </div>
 
