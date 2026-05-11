@@ -3,6 +3,7 @@ package database
 import (
 	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"time"
@@ -61,12 +62,13 @@ type User struct {
 
 // Conversation rappresenta una conversazione nel database
 type Conversation struct {
-	ID       string    `json:"id"`
-	Name     string    `json:"name"`
-	IsGroup  bool      `json:"isGroup"`
-	Members  []User    `json:"members"`
-	Messages []Message `json:"messages"`
-	Photo    []byte    `json:"-"`
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	IsGroup     bool      `json:"isGroup"`
+	Members     []User    `json:"members"`
+	Messages    []Message `json:"messages"`
+	Photo       []byte    `json:"-"`
+	PhotoBase64 string    `json:"photo,omitempty"`
 }
 
 // Message rappresenta un messaggio nel database
@@ -74,6 +76,7 @@ type Message struct {
 	ID             string     `json:"id"`
 	ConversationID string     `json:"conversationId"`
 	SenderID       string     `json:"senderId"`
+	SenderUsername string     `json:"senderUsername"`
 	Content        string     `json:"content"`
 	Type           string     `json:"type"`
 	ReplyToID      *string    `json:"replyTo,omitempty"`
@@ -475,9 +478,12 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 
 	// Recuperiamo i messaggi della conversazione
 	msgRows, err := db.c.Query(`
-		SELECT id, conversation_id, sender_id, content, type, reply_to_id, timestamp
-		FROM messages WHERE conversation_id = ?
-		ORDER BY timestamp ASC
+		SELECT m.id, m.conversation_id, m.sender_id, u.username,
+           m.content, m.type, m.reply_to_id, m.timestamp
+		FROM messages m
+		JOIN users u ON m.sender_id = u.id
+		WHERE m.conversation_id = ?
+		ORDER BY m.timestamp ASC
 	`, conversationID)
 	if err != nil {
 		return Conversation{}, fmt.Errorf("errore recupero messaggi: %w", err)
@@ -488,7 +494,7 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 	for msgRows.Next() {
 		var msg Message
 		if err := msgRows.Scan(
-			&msg.ID, &msg.ConversationID, &msg.SenderID,
+			&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.SenderUsername,
 			&msg.Content, &msg.Type, &msg.ReplyToID, &msg.Timestamp,
 		); err != nil {
 			return Conversation{}, fmt.Errorf("errore scan messaggio: %w", err)
@@ -522,6 +528,11 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 			reactions = []Reaction{}
 		}
 		conv.Messages[i].Reactions = reactions
+	}
+
+	// Dopo il loop che costruisce conv, prima del return:
+	if len(conv.Photo) > 0 {
+		conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(conv.Photo)
 	}
 
 	return conv, nil

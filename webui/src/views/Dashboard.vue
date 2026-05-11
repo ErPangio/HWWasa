@@ -41,9 +41,16 @@
         :to="{ name: 'Thread', params: { id: conv.id } }"
         class="list-group-item list-group-item-action d-flex align-items-center"
       >
-        <!-- Avatar generico -->
-        <div class="avatar bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-3" style="width: 40px; height: 40px;">
-          {{ getInitial(conv.name) }}
+        <!-- Avatar: foto se disponibile, altrimenti iniziali -->
+        <div class="avatar bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-3" 
+            style="width: 40px; height: 40px; overflow: hidden; flex-shrink: 0;">
+          <img 
+            v-if="conv.photo" 
+            :src="conv.photo" 
+            alt="foto" 
+            style="width: 100%; height: 100%; object-fit: cover;"
+          />
+          <span v-else>{{ getInitial(conv.name) }}</span>
         </div>
         
         <!-- Dettagli Conversazione -->

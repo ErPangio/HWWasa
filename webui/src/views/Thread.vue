@@ -20,78 +20,98 @@
       <div
         v-for="msg in messages"
         :key="msg.id"
-        class="mb-3 d-flex flex-column"
-        :class="msg.senderId === authStore.identifier ? 'align-items-end' : 'align-items-start'"
+        class="mb-3 d-flex"
+        :class="msg.senderId === authStore.identifier ? 'flex-column align-items-end' : 'flex-row align-items-start'"
       >
-        <!-- BUBBLE MESSAGGIO -->
+        <!-- Avatar mittente (solo messaggi ricevuti) -->
         <div
-          class="p-2 rounded text-white shadow-sm bubble"
-          :class="msg.senderId === authStore.identifier ? 'bg-primary' : 'bg-secondary'"
-          style="max-width: 75%;"
+          v-if="msg.senderId !== authStore.identifier"
+          class="bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-2 flex-shrink-0"
+          style="width: 32px; height: 32px; font-size: 0.75rem;"
         >
-          <!-- Nome mittente (solo se non sono io) -->
-          <small v-if="msg.senderId !== authStore.identifier" class="d-block fw-bold text-warning mb-1">
-            {{ msg.senderName || 'Utente' }}
-          </small>
+          {{ msg.senderUsername ? msg.senderUsername[0].toUpperCase() : '?' }}
+        </div>
 
-          <!-- Testo -->
-          <span>{{ msg.content }}</span>
+        <!-- Contenuto messaggio -->
+        <div
+          class="d-flex flex-column"
+          :class="msg.senderId === authStore.identifier ? 'align-items-end' : 'align-items-start'"
+        >
+          <!-- BUBBLE MESSAGGIO -->
+          <div
+            class="p-2 rounded text-white shadow-sm bubble"
+            :class="msg.senderId === authStore.identifier ? 'bg-primary' : 'bg-secondary'"
+            style="max-width: 75%;"
+          >
+            <!-- Nome mittente (solo messaggi ricevuti) -->
+            <small v-if="msg.senderId !== authStore.identifier" class="d-block fw-bold text-warning mb-1">
+              {{ msg.senderUsername || 'Utente' }}
+            </small>
 
-          <!-- Indicatore "inoltrato" -->
-          <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
-            ↩ Inoltrato
+            <!-- Testo -->
+            <span>{{ msg.content }}</span>
+
+            <!-- Indicatore "inoltrato" -->
+            <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
+              ↩ Inoltrato
+            </div>
+
+            <!-- Orario e spunte -->
+            <div class="text-end mt-1" style="font-size: 0.70rem; opacity: 0.8;">
+              {{ formatDate(msg.timestamp) }}
+              <span v-if="msg.senderId === authStore.identifier" class="ms-1">
+                <span v-if="msg.status === 'read'">✓✓</span>
+                <span v-else>✓</span>
+              </span>
+            </div>
+
+            <!-- AZIONI (appaiono al hover tramite CSS) -->
+            <div class="msg-actions d-flex gap-1 mt-1" @click.stop>
+              <button class="btn btn-sm btn-light py-0 px-1" @click.stop="toggleReactionPicker(msg.id)" title="Reagisci">😀</button>
+              <button class="btn btn-sm btn-light py-0 px-1" @click.stop="openForwardModal(msg)" title="Inoltra">↩</button>
+              <button
+                v-if="msg.senderId === authStore.identifier"
+                class="btn btn-sm btn-danger py-0 px-1"
+                @click.stop="deleteMessage(msg.id)"
+                title="Elimina"
+              >🗑</button>
+            </div>
+          </div>
+          <!-- fine BUBBLE -->
+
+          <!-- EMOJI PICKER -->
+          <div
+            v-if="activeReactionMsgId === msg.id"
+            class="bg-white border rounded p-2 mt-1 d-flex gap-2 shadow-sm"
+            @click.stop
+          >
+            <span
+              v-for="emoji in availableEmojis"
+              :key="emoji.value"
+              style="cursor: pointer; font-size: 1.3rem;"
+              @click.stop="sendReaction(msg.id, emoji.label)"
+            >{{ emoji.label }}</span>
           </div>
 
-          <!-- Orario e spunte -->
-          <div class="text-end mt-1" style="font-size: 0.70rem; opacity: 0.8;">
-            {{ formatDate(msg.timestamp) }}
-            <span v-if="msg.senderId === authStore.identifier" class="ms-1">
-              <span v-if="msg.status === 'read'">✓✓</span>
-              <span v-else>✓</span>
+          <!-- REACTIONS ESISTENTI -->
+          <div
+            v-if="msg.reactions && msg.reactions.length > 0"
+            class="bg-white border rounded px-2 py-1 mt-1 d-flex flex-wrap gap-1"
+            style="font-size: 0.85rem; width: fit-content;"
+          >
+            <span v-for="(reaction, i) in msg.reactions" :key="i">
+              {{ reaction.emoji }} <small class="text-muted">{{ reaction.username }}</small>
             </span>
           </div>
 
-          <!-- AZIONI (appaiono al hover tramite CSS) -->
-          <div class="msg-actions d-flex gap-1 mt-1" @click.stop>
-            <!-- Reaction -->
-            <button class="btn btn-sm btn-light py-0 px-1" @click.stop="toggleReactionPicker(msg.id)" title="Reagisci">😀</button>
-            <!-- Forward -->
-            <button class="btn btn-sm btn-light py-0 px-1" @click.stop="openForwardModal(msg)" title="Inoltra">↩</button>
-            <!-- Elimina (solo miei messaggi) -->
-            <button
-              v-if="msg.senderId === authStore.identifier"
-              class="btn btn-sm btn-danger py-0 px-1"
-              @click.stop="deleteMessage(msg.id)"
-              title="Elimina"
-            >🗑</button>
-          </div>
         </div>
-
-        <!-- EMOJI PICKER -->
-        <div v-if="activeReactionMsgId === msg.id"
-            class="bg-white border rounded p-2 mt-1 d-flex gap-2 shadow-sm"
-            @click.stop>
-            <span
-                v-for="emoji in availableEmojis"
-                :key="emoji.value"
-                style="cursor: pointer; font-size: 1.3rem;"
-                @click.stop="sendReaction(msg.id, emoji.label)"
-            >{{ emoji.label }}</span>
-        </div>
-
-        <!-- REACTIONS ESISTENTI -->
-        <div
-          v-if="msg.reactions && msg.reactions.length > 0"
-          class="bg-white border rounded px-2 py-1 mt-1 d-flex flex-wrap gap-1"
-          style="font-size: 0.85rem; width: fit-content;"
-        >
-          <span v-for="(reaction, i) in msg.reactions" :key="i">
-            {{ reaction.emoji }} <small class="text-muted">{{ reaction.username }}</small>
-          </span>
-        </div>
+        <!-- fine Contenuto messaggio -->
 
       </div>
+      <!-- fine v-for -->
+
     </div>
+    <!-- fine AREA MESSAGGI -->
 
     <!-- FORM INVIO MESSAGGIO -->
     <form @submit.prevent="sendMessage" class="d-flex mt-auto">
@@ -149,7 +169,6 @@ const router = useRouter()
 const authStore = useAuthStore()
 const conversationId = route.params.id
 
-// Stato generale
 const conversationName = ref('')
 const messages = ref([])
 const isLoading = ref(true)
@@ -157,7 +176,6 @@ const isSending = ref(false)
 const errorMessage = ref('')
 const newMessage = ref('')
 
-// Stato reactions
 const activeReactionMsgId = ref(null)
 const availableEmojis = [
   { label: '👍', value: 'like' },
@@ -168,7 +186,6 @@ const availableEmojis = [
   { label: '🔥', value: 'fire' },
 ]
 
-// Stato forward
 const showForwardModal = ref(false)
 const msgToForward = ref(null)
 const forwardTargetId = ref('')
@@ -177,7 +194,6 @@ onMounted(async () => {
   await fetchThread()
 })
 
-// Carica messaggi della chat
 const fetchThread = async () => {
   isLoading.value = true
   errorMessage.value = ''
@@ -198,7 +214,6 @@ const fetchThread = async () => {
   }
 }
 
-// Invia nuovo messaggio
 const sendMessage = async () => {
   if (!newMessage.value) return
   isSending.value = true
@@ -216,28 +231,23 @@ const sendMessage = async () => {
   }
 }
 
-// Elimina messaggio
 const deleteMessage = async (messageId) => {
   if (!confirm('Sei sicuro di voler eliminare questo messaggio?')) return
   try {
     await api.delete(`/conversations/${conversationId}/messages/${messageId}`)
-    // Rimuove il messaggio dalla lista senza ricaricare tutto
     messages.value = messages.value.filter(m => m.id !== messageId)
   } catch (error) {
     alert('Impossibile eliminare il messaggio.')
   }
 }
 
-// Apri/chiudi picker emoji
 const toggleReactionPicker = (messageId) => {
   activeReactionMsgId.value = activeReactionMsgId.value === messageId ? null : messageId
 }
 
-// Invia reaction
 const sendReaction = async (messageId, reactionValue) => {
   activeReactionMsgId.value = null
   try {
-    // Nell'URL usiamo il valore testuale (like, heart, ecc.) - nessun carattere speciale!
     await api.put(
       `/conversations/${conversationId}/messages/${messageId}/reactions/${reactionValue}`,
       { reaction: reactionValue }
@@ -248,14 +258,13 @@ const sendReaction = async (messageId, reactionValue) => {
     alert('Impossibile aggiungere la reaction.')
   }
 }
-// Apri modale forward
+
 const openForwardModal = (msg) => {
   msgToForward.value = msg
   forwardTargetId.value = ''
   showForwardModal.value = true
 }
 
-// Esegui forward
 const forwardMessage = async () => {
   if (!forwardTargetId.value || !msgToForward.value) return
   try {
