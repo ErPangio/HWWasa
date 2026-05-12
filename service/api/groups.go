@@ -49,12 +49,6 @@ func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprou
 		return
 	}
 
-	// Un utente può rimuovere solo se stesso dal gruppo
-	if userID != ctx.UserID {
-		w.WriteHeader(http.StatusForbidden)
-		return
-	}
-
 	// Rimuoviamo il membro dal gruppo nel database
 	if err := rt.db.RemoveMemberFromGroup(groupID, userID); err != nil {
 		ctx.Logger.WithError(err).Error("errore rimozione membro dal gruppo")

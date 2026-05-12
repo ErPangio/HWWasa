@@ -5,7 +5,20 @@
     <!-- HEADER -->
     <div class="d-flex align-items-center mb-3 pb-3 border-bottom">
       <button class="btn btn-outline-secondary me-3" @click="goBack">← Indietro</button>
-      <h4 class="mb-0">{{ conversationName || '...' }}</h4>
+      <!-- Avatar conversazione -->
+      <div
+        class="rounded-circle d-flex align-items-center justify-content-center me-2 bg-secondary text-white flex-shrink-0 overflow-hidden"
+        style="width: 40px; height: 40px; font-size: 1rem;"
+      >
+        <img
+          v-if="conversationPhoto"
+          :src="conversationPhoto"
+          style="width: 100%; height: 100%; object-fit: cover;"
+        />
+        <span v-else>{{ conversationName ? conversationName[0].toUpperCase() : '?' }}</span>
+      </div>
+      <h4 class="mb-0 flex-grow-1">{{ conversationName || '...' }}</h4>
+      <button v-if="isGroup" class="btn btn-outline-info btn-sm" @click="showGroupInfo = true">ℹ️ Info Gruppo</button>
     </div>
 
     <LoadingSpinner v-if="isLoading" />
@@ -158,7 +171,72 @@
         </div>
       </div>
     </div>
+    <!-- MODALE INFO GRUPPO -->
+    <div v-if="showGroupInfo" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Info Gruppo: {{ conversationName }}</h5>
+            <button class="btn-close" @click="showGroupInfo = false"></button>
+          </div>
+          <div class="modal-body">
+            <h6 class="fw-bold mb-2">Membri ({{ groupMembers.length }})</h6>
+            <ul class="list-group mb-3">
+              <li v-for="member in groupMembers" :key="member.id" 
+                class="list-group-item d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                  <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center"
+                      style="width:32px;height:32px;overflow:hidden;font-size:0.75rem;">
+                    <img v-if="member.photo" :src="member.photo" style="width:100%;height:100%;object-fit:cover;"/>
+                    <span v-else>{{ member.username ? member.username[0].toUpperCase() : '?' }}</span>
+                  </div>
+                  <span>{{ member.username }}</span>
+                  <span v-if="member.id === authStore.identifier" class="badge bg-primary">Tu</span>
+                </div>
+                <button v-if="member.id !== authStore.identifier"
+                        class="btn btn-sm btn-outline-danger"
+                        @click="removeMember(member.id)">Rimuovi</button>
+              </li>
+            </ul>
+            <h6 class="fw-bold mb-2">Aggiungi membro</h6>
+            <div class="input-group mb-3">
+              <input type="text" class="form-control" v-model.trim="newMemberUsername" placeholder="Username..."/>
+              <button class="btn btn-outline-primary" @click="addMember">Aggiungi</button>
+            </div>
+            <hr/>
+            <!-- Cambia nome gruppo -->
+            <hr/>
+            <h6 class="fw-bold mb-2">Cambia nome gruppo</h6>
+            <div class="input-group mb-3">
+              <input
+                type="text"
+                class="form-control"
+                v-model.trim="newGroupName"
+                :placeholder="conversationName"
+              />
+              <button class="btn btn-outline-secondary" @click="updateGroupName">Salva</button>
+            </div>
 
+            <!-- Cambia foto gruppo -->
+            <h6 class="fw-bold mb-2">Cambia foto gruppo</h6>
+            <div class="mb-3">
+              <input
+                type="file"
+                class="form-control"
+                accept="image/*"
+                @change="onGroupPhotoSelected"
+              />
+            </div>
+            <button
+              class="btn btn-outline-secondary w-100 mb-3"
+              @click="updateGroupPhoto"
+              :disabled="!newGroupPhoto"
+            >📷 Carica foto gruppo</button>
+            <button class="btn btn-danger w-100" @click="leaveGroup">🚪 Lascia il gruppo</button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -174,6 +252,7 @@ const authStore = useAuthStore()
 const conversationId = route.params.id
 
 const conversationName = ref('')
+const conversationPhoto = ref(null)
 const messages = ref([])
 const memberPhotos = ref({})
 const isLoading = ref(true)
@@ -195,6 +274,13 @@ const showForwardModal = ref(false)
 const msgToForward = ref(null)
 const forwardTargetId = ref('')
 
+const isGroup = ref(false)
+const groupMembers = ref([])
+const showGroupInfo = ref(false)
+const newGroupName = ref('')
+const newGroupPhoto = ref(null)
+const newMemberUsername = ref('')
+
 onMounted(async () => {
   await fetchThread()
 })
@@ -205,6 +291,14 @@ const fetchThread = async () => {
   try {
     const response = await api.get(`/conversations/${conversationId}`)
     conversationName.value = response.data.name || 'Chat'
+    // Foto: per il gruppo usa la foto del gruppo, per 1-a-1 usa la foto dell'altro membro
+    if (response.data.isGroup) {
+      conversationPhoto.value = response.data.photo || null
+    } else {
+      const members = response.data.members || []
+      const other = members.find(m => m.id !== authStore.identifier)
+      conversationPhoto.value = other?.photo || null
+    }
     messages.value = response.data.messages || []
     // Costruisce la mappa userId → foto dai membri della conversazione
     const members = response.data.members || []
@@ -215,6 +309,8 @@ const fetchThread = async () => {
       }
     }
     memberPhotos.value = photoMap
+    isGroup.value = response.data.isGroup || false
+    groupMembers.value = response.data.members || []
     scrollToBottom()
   } catch (error) {
     if (error.response && error.response.status === 404) {
@@ -304,6 +400,72 @@ const scrollToBottom = async () => {
   await nextTick()
   const container = document.getElementById('messages-container')
   if (container) container.scrollTop = container.scrollHeight
+}
+
+const addMember = async () => {
+  const username = newMemberUsername.value.trim()
+  if (!username) return
+  try {
+    const res = await api.get(`/users?username=${username}`)
+    const found = (res.data || []).find(u => u.username === username)
+    if (!found) { alert(`Utente "${username}" non trovato.`); return }
+    await api.put(`/groups/${conversationId}/members/${found.id}`, {})
+    newMemberUsername.value = ''
+    await fetchThread()
+    alert(`${username} aggiunto!`)
+  } catch (e) { alert("Errore aggiunta membro.") }
+}
+
+//rimuovi membro
+const removeMember = async (userId) => {
+  if (!confirm('Rimuovere questo membro?')) return
+  try {
+    await api.delete(`/groups/${conversationId}/members/${userId}`)
+    await fetchThread()
+  } catch (e) { alert("Errore rimozione membro.") }
+}
+
+//lasciare il gruppo
+const leaveGroup = async () => {
+  console.log('Rimuovo userId:', userId)
+  if (!confirm('Vuoi lasciare il gruppo?')) return
+  try {
+    await api.delete(`/groups/${conversationId}/members/${authStore.identifier}`)
+    router.push({ name: 'Dashboard' })
+  } catch (e) { alert("Errore uscita dal gruppo.") }
+}
+
+//aggiorna nome gruppo
+const updateGroupName = async () => {
+  if (!newGroupName.value) return
+  try {
+    await api.put(`/groups/${conversationId}/name`, { name: newGroupName.value })
+    conversationName.value = newGroupName.value
+    newGroupName.value = ''
+    alert('Nome gruppo aggiornato!')
+  } catch (e) {
+    alert('Errore aggiornamento nome gruppo.')
+  }
+}
+
+const onGroupPhotoSelected = (event) => {
+  newGroupPhoto.value = event.target.files[0] || null
+}
+
+//aggiorna foto gruppo
+const updateGroupPhoto = async () => {
+  if (!newGroupPhoto.value) return
+  try {
+    const arrayBuffer = await newGroupPhoto.value.arrayBuffer()
+    await api.put(`/groups/${conversationId}/photo`, arrayBuffer, {
+      headers: { 'Content-Type': newGroupPhoto.value.type || 'image/jpeg' }
+    })
+    newGroupPhoto.value = null
+    alert('Foto gruppo aggiornata!')
+    await fetchThread()
+  } catch (e) {
+    alert('Errore aggiornamento foto gruppo.')
+  }
 }
 </script>
 

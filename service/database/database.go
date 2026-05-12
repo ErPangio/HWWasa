@@ -396,6 +396,24 @@ func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 			return nil, fmt.Errorf("errore scan conversazione: %w", err)
 		}
 		conv.Photo = photo
+		if conv.IsGroup {
+			// Per i gruppi usa la foto del gruppo
+			if len(conv.Photo) > 0 {
+				conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(conv.Photo)
+			}
+		} else {
+			// Per le chat 1-a-1 usa la foto dell'altro membro
+			var otherPhoto []byte
+			err := db.c.QueryRow(`
+        SELECT u.photo
+        FROM users u
+        JOIN conversation_members cm ON u.id = cm.user_id
+        WHERE cm.conversation_id = ? AND cm.user_id != ?
+    `, conv.ID, userID).Scan(&otherPhoto)
+			if err == nil && len(otherPhoto) > 0 {
+				conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(otherPhoto)
+			}
+		}
 
 		// Per le chat DIRETTE (non gruppi), il nome deve essere
 		// l'username dell'ALTRO membro, non il nostro
