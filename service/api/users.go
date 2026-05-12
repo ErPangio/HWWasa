@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -156,4 +157,37 @@ func (rt *_router) getUsers(w http.ResponseWriter, r *http.Request, ps httproute
 	// Risponde con la lista in formato JSON
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(users)
+}
+
+// getUser gestisce GET /users/:userId e restituisce i dati dell'utente
+func (rt *_router) getUser(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	userID := ps.ByName("userId")
+	if userID == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	user, err := rt.db.GetUser(userID)
+	if err != nil {
+		ctx.Logger.WithError(err).Error("getUser: utente non trovato")
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+
+	// Converti la foto in base64 se presente
+	type userResponse struct {
+		ID       string `json:"id"`
+		Username string `json:"username"`
+		Photo    string `json:"photo,omitempty"`
+	}
+	resp := userResponse{
+		ID:       user.ID,
+		Username: user.Username,
+	}
+	if len(user.Photo) > 0 {
+		resp.Photo = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(user.Photo)
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
 }

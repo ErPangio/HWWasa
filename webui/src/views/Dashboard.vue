@@ -1,16 +1,15 @@
 <!-- src/views/Dashboard.vue -->
 <template>
   <div class="container mt-4">
-    <!-- Header della Dashboard -->
     <div class="d-flex justify-content-between align-items-center mb-4">
       <h2>Conversazioni</h2>
       <div>
         <span class="me-3 text-muted">Ciao, {{ authStore.username }}!</span>
+        <RouterLink to="/profile" class="btn btn-outline-secondary btn-sm me-2">👤 Profilo</RouterLink>
         <button class="btn btn-outline-danger btn-sm" @click="handleLogout">Logout</button>
       </div>
     </div>
 
-    <!-- Azioni Globali: Ricerca Utenti e Nuovo Gruppo -->
     <div class="row mb-4">
       <div class="col-md-8">
         <div class="input-group">
@@ -23,49 +22,103 @@
       </div>
     </div>
 
-    <!-- Area Stato e Errori -->
     <LoadingSpinner v-if="isLoading" />
     <ErrorMsg v-if="errorMessage" :msg="errorMessage" />
 
-    <!-- Lista Conversazioni -->
     <div v-if="!isLoading && !errorMessage" class="list-group">
       <div v-if="conversations.length === 0" class="text-center text-muted p-4 border rounded">
         Nessuna conversazione trovata. Cerca un utente per iniziare a chattare!
       </div>
-      
-      <!-- Iteriamo sulla lista delle conversazioni. 
-           Uso router-link per navigare verso la pagina del Thread specifico -->
-      <router-link 
-        v-for="conv in conversations" 
-        :key="conv.id" 
+      <router-link
+        v-for="conv in conversations"
+        :key="conv.id"
         :to="{ name: 'Thread', params: { id: conv.id } }"
         class="list-group-item list-group-item-action d-flex align-items-center"
       >
-        <!-- Avatar: foto se disponibile, altrimenti iniziali -->
-        <div class="avatar bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-3" 
+        <div class="avatar bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-3"
             style="width: 40px; height: 40px; overflow: hidden; flex-shrink: 0;">
-          <img 
-            v-if="conv.photo" 
-            :src="conv.photo" 
-            alt="foto" 
+          <img
+            v-if="conv.photo"
+            :src="conv.photo"
+            alt="foto"
             style="width: 100%; height: 100%; object-fit: cover;"
           />
           <span v-else>{{ getInitial(conv.name) }}</span>
         </div>
-        
-        <!-- Dettagli Conversazione -->
         <div class="flex-grow-1">
           <div class="d-flex justify-content-between">
             <h5 class="mb-1">{{ conv.name }} <span v-if="conv.isGroup" class="badge bg-info text-dark ms-2">Gruppo</span></h5>
             <small class="text-muted">{{ formatDate(conv.lastMessageDate) }}</small>
           </div>
-          <!-- Preview dell'ultimo messaggio -->
           <p class="mb-1 text-truncate text-muted" style="max-width: 80%;">
-             {{ conv.lastMessageText || 'Nessun messaggio' }}
+            {{ conv.lastMessageText || 'Nessun messaggio' }}
           </p>
         </div>
       </router-link>
     </div>
+
+    <!-- MODALE NUOVO GRUPPO -->
+    <div v-if="showNewGroupModal" class="modal d-block" style="background: rgba(0,0,0,0.5);">
+      <div class="modal-dialog">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title">Crea Nuovo Gruppo</h5>
+            <button class="btn-close" @click="showNewGroupModal = false"></button>
+          </div>
+          <div class="modal-body">
+            <div class="mb-3">
+              <label class="form-label">Nome del gruppo</label>
+              <input
+                type="text"
+                class="form-control"
+                v-model.trim="newGroupName"
+                placeholder="es. Amici, Lavoro..."
+              />
+            </div>
+            <div class="mb-3">
+              <label class="form-label">Aggiungi membro (username)</label>
+              <div class="input-group">
+                <input
+                  type="text"
+                  class="form-control"
+                  v-model.trim="newGroupMember"
+                  placeholder="es. MarioRossi"
+                />
+                <button class="btn btn-outline-primary" @click="addGroupMember">Aggiungi</button>
+              </div>
+            </div>
+            <div v-if="newGroupMembers.length > 0">
+              <p class="fw-bold mb-1">Membri:</p>
+              <div class="d-flex flex-wrap gap-2">
+                <span
+                  v-for="(m, i) in newGroupMembers"
+                  :key="i"
+                  class="badge bg-secondary d-flex align-items-center gap-1"
+                >
+                  {{ m.username }}
+                  <button
+                    class="btn-close btn-close-white"
+                    style="font-size: 0.6rem;"
+                    @click="removeGroupMember(i)"
+                  ></button>
+                </span>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" @click="showNewGroupModal = false">Annulla</button>
+            <button
+              class="btn btn-success"
+              @click="createGroup"
+              :disabled="!newGroupName || newGroupMembers.length === 0 || isCreatingGroup"
+            >
+              {{ isCreatingGroup ? 'Creazione...' : 'Crea Gruppo' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
   </div>
 </template>
 
@@ -73,24 +126,25 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import api from '../services/api' // Assicurati di aver chiamato il file di axios 'api.js' in src/services/
+import api from '../services/api'
 
 const router = useRouter()
 const authStore = useAuthStore()
 
-// Stato Reattivo
 const conversations = ref([])
 const isLoading = ref(true)
 const errorMessage = ref('')
 const searchQuery = ref('')
 const showNewGroupModal = ref(false)
+const newGroupName = ref('')
+const newGroupMember = ref('')
+const newGroupMembers = ref([])
+const isCreatingGroup = ref(false)
 
-// Lifecycle Hook: Appena il componente viene montato, carichiamo le conversazioni
 onMounted(async () => {
   await fetchConversations()
 })
 
-// Chiamata GET /conversations al backend Go
 const fetchConversations = async () => {
   isLoading.value = true
   errorMessage.value = ''
@@ -98,67 +152,101 @@ const fetchConversations = async () => {
     const response = await api.get('/conversations')
     conversations.value = response.data || []
   } catch (error) {
-    console.error("Errore recupero conversazioni:", error)
-    errorMessage.value = "Impossibile caricare le conversazioni. Verifica la connessione."
+    console.error('Errore recupero conversazioni:', error)
+    errorMessage.value = 'Impossibile caricare le conversazioni.'
   } finally {
     isLoading.value = false
   }
 }
 
-// Gestione Logout
 const handleLogout = () => {
   authStore.logout()
   router.push({ name: 'Login' })
 }
 
-// Funzione REALE per iniziare una nuova chat
 const startNewConversation = async () => {
   const targetUser = searchQuery.value.trim()
   if (!targetUser) return
-
   isLoading.value = true
   errorMessage.value = ''
-
   try {
-    // Chiamata POST /conversations al backend Go
-    // Il backend cerca l'utente per username e crea la conversazione
     const response = await api.post('/conversations', {
       recipientUsername: targetUser
     })
-
-    // Il backend risponde con l'oggetto conversazione che contiene l'ID
     const newConvId = response.data.id
-
-    // Puliamo la barra di ricerca
     searchQuery.value = ''
-
-    // Navighiamo alla chat appena creata usando l'ID reale (non lo username!)
     router.push({ name: 'Thread', params: { id: newConvId } })
-
   } catch (error) {
-    console.error("Errore creazione conversazione:", error)
     if (error.response && error.response.status === 404) {
-      errorMessage.value = `Utente "${targetUser}" non trovato. Assicurati che si sia già loggato almeno una volta!`
-    } else if (error.response && error.response.status === 400) {
-      errorMessage.value = 'Richiesta non valida. Controlla il nome utente.'
+      errorMessage.value = `Utente "${targetUser}" non trovato.`
     } else {
-      errorMessage.value = 'Impossibile creare la conversazione. Server non raggiungibile.'
+      errorMessage.value = 'Impossibile creare la conversazione.'
     }
   } finally {
     isLoading.value = false
   }
 }
 
-// Utility: Prende l'iniziale per l'avatar circolare
+const addGroupMember = async () => {
+  const m = newGroupMember.value.trim()
+  if (!m) return
+  try {
+    const res = await api.get(`/users?username=${m}`)
+    const users = res.data || []
+    const found = users.find(u => u.username === m)
+    if (!found) {
+      alert(`Utente "${m}" non trovato.`)
+      return
+    }
+    if (newGroupMembers.value.find(existing => existing.username === m)) {
+      alert(`"${m}" è già nella lista.`)
+      return
+    }
+    newGroupMembers.value.push({ username: m, id: found.id })
+  } catch (error) {
+    alert("Errore nella ricerca dell'utente.")
+  }
+  newGroupMember.value = ''
+}
+
+const removeGroupMember = (index) => {
+  newGroupMembers.value.splice(index, 1)
+}
+
+const createGroup = async () => {
+  if (!newGroupName.value || newGroupMembers.value.length === 0) return
+  isCreatingGroup.value = true
+  try {
+    const response = await api.post('/conversations', {
+      groupName: newGroupName.value,
+      isGroup: true
+    })
+    const groupId = response.data.id
+    for (const member of newGroupMembers.value) {
+      console.log('Aggiungo membro:', member)
+      await api.put(`/groups/${groupId}/members/${member.id}`, {})
+    }
+    showNewGroupModal.value = false
+    newGroupName.value = ''
+    newGroupMembers.value = []
+    newGroupMember.value = ''
+    await fetchConversations()
+    router.push({ name: 'Thread', params: { id: groupId } })
+  } catch (error) {
+    alert('Errore nella creazione del gruppo.')
+    console.error(error)
+  } finally {
+    isCreatingGroup.value = false
+  }
+}
+
 const getInitial = (name) => {
   return name && name.length > 0 ? name.charAt(0).toUpperCase() : '?'
 }
 
-// Utility: Formatta la data
 const formatDate = (isoString) => {
   if (!isoString) return ''
-  const date = new Date(isoString)
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(isoString).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 </script>
 

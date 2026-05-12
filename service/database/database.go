@@ -28,6 +28,7 @@ type AppDatabase interface {
 	CreateConversation(creatorID string, recipientUsername string) (Conversation, error)
 	GetConversations(userID string) ([]Conversation, error)
 	GetConversation(conversationID string, userID string) (Conversation, error)
+	CreateGroup(creatorID string, groupName string) (Conversation, error)
 
 	// Messaggi
 	CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error)
@@ -55,9 +56,10 @@ type AppDatabase interface {
 
 // User rappresenta un utente nel database
 type User struct {
-	ID       string `json:"id"`
-	Username string `json:"username"`
-	Photo    []byte `json:"-"`
+	ID          string `json:"id"`
+	Username    string `json:"username"`
+	Photo       []byte `json:"-"`
+	PhotoBase64 string `json:"photo,omitempty"`
 }
 
 // Conversation rappresenta una conversazione nel database
@@ -458,7 +460,7 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 
 	// Recuperiamo i membri della conversazione
 	memberRows, err := db.c.Query(`
-		SELECT u.id, u.username FROM users u
+		SELECT u.id, u.username, u.photo FROM users u
 		JOIN conversation_members cm ON u.id = cm.user_id
 		WHERE cm.conversation_id = ?
 	`, conversationID)
@@ -470,8 +472,11 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 	conv.Members = []User{}
 	for memberRows.Next() {
 		var member User
-		if err := memberRows.Scan(&member.ID, &member.Username); err != nil {
+		if err := memberRows.Scan(&member.ID, &member.Username, &member.Photo); err != nil {
 			return Conversation{}, fmt.Errorf("errore scan membro: %w", err)
+		}
+		if len(member.Photo) > 0 {
+			member.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(member.Photo)
 		}
 		conv.Members = append(conv.Members, member)
 	}
@@ -657,6 +662,37 @@ func (db *appdbimpl) UpdateMessageStatus(messageID string, userID string, status
 // =============================================================================
 // GRUPPI
 // =============================================================================
+
+// CreateGroup crea una nuova conversazione di gruppo
+func (db *appdbimpl) CreateGroup(creatorID string, groupName string) (Conversation, error) {
+	convID := generateUUID()
+
+	// Crea la conversazione con is_group = 1
+	_, err := db.c.Exec(
+		`INSERT INTO conversations (id, name, is_group) VALUES (?, ?, 1)`,
+		convID, groupName,
+	)
+	if err != nil {
+		return Conversation{}, fmt.Errorf("errore creazione gruppo: %w", err)
+	}
+
+	// Aggiungi il creatore come primo membro
+	_, err = db.c.Exec(
+		`INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)`,
+		convID, creatorID,
+	)
+	if err != nil {
+		return Conversation{}, fmt.Errorf("errore aggiunta creatore: %w", err)
+	}
+
+	return Conversation{
+		ID:       convID,
+		Name:     groupName,
+		IsGroup:  true,
+		Members:  []User{},
+		Messages: []Message{},
+	}, nil
+}
 
 // AddMemberToGroup aggiunge un membro a un gruppo
 // Verifica che chi fa la richiesta (requesterID) sia già membro del gruppo

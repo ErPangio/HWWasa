@@ -26,12 +26,16 @@
         <!-- Avatar mittente (solo messaggi ricevuti) -->
         <div
           v-if="msg.senderId !== authStore.identifier"
-          class="bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-2 flex-shrink-0"
+          class="rounded-circle d-flex align-items-center justify-content-center me-2 flex-shrink-0 bg-secondary text-white overflow-hidden"
           style="width: 32px; height: 32px; font-size: 0.75rem;"
         >
-          {{ msg.senderUsername ? msg.senderUsername[0].toUpperCase() : '?' }}
-        </div>
-
+          <img
+            v-if="memberPhotos[msg.senderId]"
+            :src="memberPhotos[msg.senderId]"
+            style="width: 100%; height: 100%; object-fit: cover;"
+          />
+          <span v-else>{{ msg.senderUsername ? msg.senderUsername[0].toUpperCase() : '?' }}</span>
+</div>
         <!-- Contenuto messaggio -->
         <div
           class="d-flex flex-column"
@@ -171,6 +175,7 @@ const conversationId = route.params.id
 
 const conversationName = ref('')
 const messages = ref([])
+const memberPhotos = ref({})
 const isLoading = ref(true)
 const isSending = ref(false)
 const errorMessage = ref('')
@@ -201,6 +206,15 @@ const fetchThread = async () => {
     const response = await api.get(`/conversations/${conversationId}`)
     conversationName.value = response.data.name || 'Chat'
     messages.value = response.data.messages || []
+    // Costruisce la mappa userId → foto dai membri della conversazione
+    const members = response.data.members || []
+    const photoMap = {}
+    for (const member of members) {
+      if (member.photo) {
+        photoMap[member.id] = member.photo
+      }
+    }
+    memberPhotos.value = photoMap
     scrollToBottom()
   } catch (error) {
     if (error.response && error.response.status === 404) {

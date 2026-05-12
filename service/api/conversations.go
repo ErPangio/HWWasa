@@ -11,35 +11,46 @@ import (
 
 // Crea una nuova conversazione diretta con un altro utente
 func (rt *_router) createConversation(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-	// 1. Leggiamo il body della richiesta
 	var body struct {
 		RecipientUsername string `json:"recipientUsername"`
+		IsGroup           bool   `json:"isGroup"`
+		GroupName         string `json:"groupName"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "Payload JSON non valido", http.StatusBadRequest)
 		return
 	}
+
+	// Se è un gruppo
+	if body.IsGroup {
+		if body.GroupName == "" {
+			http.Error(w, "Il campo 'groupName' è obbligatorio per i gruppi", http.StatusBadRequest)
+			return
+		}
+		conversation, err := rt.db.CreateGroup(ctx.UserID, body.GroupName)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(conversation)
+		return
+	}
+
+	// Altrimenti è una chat 1-a-1
 	if body.RecipientUsername == "" {
 		http.Error(w, "Il campo 'recipientUsername' è obbligatorio", http.StatusBadRequest)
 		return
 	}
-
-	// 2. Chiamiamo la funzione del database che abbiamo appena creato
-	// ctx.UserID contiene l'UUID dell'utente loggato (estratto dal Bearer token)
 	conversation, err := rt.db.CreateConversation(ctx.UserID, body.RecipientUsername)
 	if err != nil {
-		// Se il destinatario non esiste, mandiamo 404
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
 	}
-
-	// 3. Rispondiamo con la conversazione creata in formato JSON
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated) // 201 Created
-	if err := json.NewEncoder(w).Encode(conversation); err != nil {
-		http.Error(w, "Errore serializzazione risposta", http.StatusInternalServerError)
-		return
-	}
+	w.WriteHeader(http.StatusCreated)
+	_ = json.NewEncoder(w).Encode(conversation)
 }
 
 // getMyConversations gestisce GET /conversations

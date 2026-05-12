@@ -14,6 +14,7 @@ func (rt *_router) Handler() http.Handler {
 	rt.router.PUT("/users/:userId", rt.wrap(rt.setMyUserName))
 	rt.router.PUT("/users/:userId/photo", rt.wrap(rt.setMyPhoto))
 	rt.router.GET("/users", rt.wrap(rt.getUsers))
+	rt.router.GET("/users/:userId", rt.wrap(rt.getUser))
 
 	// ROTTE PROTETTE - Conversazioni
 	// Aggiungi questa riga nel blocco delle rotte protette:
