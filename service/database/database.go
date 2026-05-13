@@ -64,13 +64,15 @@ type User struct {
 
 // Conversation rappresenta una conversazione nel database
 type Conversation struct {
-	ID          string    `json:"id"`
-	Name        string    `json:"name"`
-	IsGroup     bool      `json:"isGroup"`
-	Members     []User    `json:"members"`
-	Messages    []Message `json:"messages"`
-	Photo       []byte    `json:"-"`
-	PhotoBase64 string    `json:"photo,omitempty"`
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	IsGroup         bool      `json:"isGroup"`
+	Members         []User    `json:"members"`
+	Messages        []Message `json:"messages"`
+	Photo           []byte    `json:"-"`
+	PhotoBase64     string    `json:"photo,omitempty"`
+	LastMessageText string    `json:"lastMessageText,omitempty"`
+	LastMessageDate string    `json:"lastMessageDate,omitempty"`
 }
 
 // Message rappresenta un messaggio nel database
@@ -429,7 +431,18 @@ func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 				conv.Name = otherUsername
 			}
 		}
-
+		// Recupera l'ultimo messaggio
+		var lastText, lastDate string
+		err := db.c.QueryRow(`
+			SELECT content, timestamp FROM messages
+			WHERE conversation_id = ?
+			ORDER BY timestamp DESC
+			LIMIT 1
+		`, conv.ID).Scan(&lastText, &lastDate)
+		if err == nil {
+			conv.LastMessageText = lastText
+			conv.LastMessageDate = lastDate
+		}
 		conversations = append(conversations, conv)
 	}
 	if conversations == nil {
