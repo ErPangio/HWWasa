@@ -148,9 +148,17 @@
             class="bg-white border rounded px-2 py-1 mt-1 d-flex flex-wrap gap-1"
             style="font-size: 0.85rem; width: fit-content;"
           >
-            <span v-for="(reaction, i) in msg.reactions" :key="i">
-              {{ reaction.emoji }} <small class="text-muted">{{ reaction.username }}</small>
-            </span>
+            <button
+              v-for="(reaction, i) in msg.reactions"
+              :key="i"
+              type="button"
+              class="btn btn-sm p-0 border-0 bg-transparent"
+              @click.stop.prevent="removeReaction(msg.id, reaction.id)"
+              style="cursor: pointer; margin-right: 4px;"
+              title="Clicca per rimuovere"
+            >
+              {{ reaction.emoji }} {{ reaction.username }}
+            </button>
           </div>
 
         </div>
@@ -346,6 +354,7 @@ const fetchThread = async () => {
       conversationPhoto.value = other?.photo || null
     }
     messages.value = response.data.messages || []
+    console.log('MESSAGES DEBUG:', JSON.stringify(response.data, null, 2))
     // Costruisce la mappa userId → foto dai membri della conversazione
     const members = response.data.members || []
     const photoMap = {}
@@ -418,6 +427,15 @@ const sendReaction = async (messageId, reactionValue) => {
   } catch (error) {
     console.error('Errore reaction:', error)
     alert('Impossibile aggiungere la reaction.')
+  }
+}
+
+const removeReaction = async (messageId, reactionId) => {
+  try {
+    await api.delete(`/conversations/${conversationId}/messages/${messageId}/reactions/${reactionId}`)
+    await fetchThread()
+  } catch (error) {
+    console.error('Errore rimozione reazione:', error)
   }
 }
 

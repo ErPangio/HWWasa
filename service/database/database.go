@@ -91,6 +91,7 @@ type Message struct {
 
 // Reaction rappresenta una reazione a un messaggio
 type Reaction struct {
+	ID       string `json:"id"`
 	Emoji    string `json:"emoji"`
 	Username string `json:"username"`
 }
@@ -542,33 +543,31 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 	// Dopo aver caricato tutti i messaggi, per ognuno carichiamo le reactions
 	for i := range conv.Messages {
 		reactionRows, err := db.c.Query(`
-			SELECT r.reaction, u.username
+			SELECT r.id, r.reaction, u.username
 			FROM reactions r
 			JOIN users u ON r.user_id = u.id
 			WHERE r.message_id = ?
 		`, conv.Messages[i].ID)
 		if err != nil {
-			continue // Se fallisce per un messaggio, ignoriamo e andiamo avanti
+			conv.Messages[i].Reactions = []Reaction{}
+			continue
 		}
-		defer reactionRows.Close()
 
 		var reactions []Reaction
 		for reactionRows.Next() {
 			var r Reaction
-			if err := reactionRows.Scan(&r.Emoji, &r.Username); err != nil {
+			err := reactionRows.Scan(&r.ID, &r.Emoji, &r.Username)
+			if err != nil {
 				continue
 			}
 			reactions = append(reactions, r)
 		}
+		reactionRows.Close()
+
 		if reactions == nil {
 			reactions = []Reaction{}
 		}
 		conv.Messages[i].Reactions = reactions
-	}
-
-	// Dopo il loop che costruisce conv, prima del return:
-	if len(conv.Photo) > 0 {
-		conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(conv.Photo)
 	}
 
 	return conv, nil
@@ -635,7 +634,6 @@ func (db *appdbimpl) ForwardMessage(messageID string, targetConversationID strin
 
 // AddReaction aggiunge una reazione a un messaggio
 func (db *appdbimpl) AddReaction(messageID string, userID string, reaction string) error {
-	// Prima verifichiamo se l'utente ha già una reaction su questo messaggio
 	var existingID string
 	err := db.c.QueryRow(
 		"SELECT id FROM reactions WHERE message_id = ? AND user_id = ?",
@@ -643,7 +641,6 @@ func (db *appdbimpl) AddReaction(messageID string, userID string, reaction strin
 	).Scan(&existingID)
 
 	if err == nil {
-		// L'utente ha già una reaction: la AGGIORNIAMO con quella nuova
 		_, err = db.c.Exec(
 			"UPDATE reactions SET reaction = ? WHERE id = ?",
 			reaction, existingID,
@@ -654,7 +651,6 @@ func (db *appdbimpl) AddReaction(messageID string, userID string, reaction strin
 		return nil
 	}
 
-	// L'utente non ha ancora una reaction: ne creiamo una nuova
 	newID := generateUUID()
 	_, err = db.c.Exec(
 		"INSERT INTO reactions (id, message_id, user_id, reaction) VALUES (?, ?, ?, ?)",
@@ -663,18 +659,28 @@ func (db *appdbimpl) AddReaction(messageID string, userID string, reaction strin
 	if err != nil {
 		return fmt.Errorf("errore inserimento reaction: %w", err)
 	}
+
 	return nil
 }
 
 // RemoveReaction rimuove una reazione da un messaggio
 func (db *appdbimpl) RemoveReaction(messageID string, userID string, reactionID string) error {
-	_, err := db.c.Exec(
+	res, err := db.c.Exec(
 		"DELETE FROM reactions WHERE id = ? AND user_id = ? AND message_id = ?",
 		reactionID, userID, messageID,
 	)
 	if err != nil {
-		return fmt.Errorf("errore rimozione reazione: %w", err)
+		return fmt.Errorf("remove reaction: %w", err)
 	}
+
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check removed reaction rows: %w", err)
+	}
+	if rows == 0 {
+		return fmt.Errorf("reaction not found")
+	}
+
 	return nil
 }
 
