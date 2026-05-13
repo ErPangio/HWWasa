@@ -63,8 +63,17 @@
             <!-- Nome mittente (solo messaggi ricevuti) -->
             <small v-if="msg.senderId !== authStore.identifier" class="d-block fw-bold text-warning mb-1">
               {{ msg.senderUsername || 'Utente' }}
-            </small>
+            </small> 
 
+            <!-- Messaggio citato (reply) -->
+            <div
+              v-if="msg.replyTo"
+              class="border-start border-warning ps-2 mb-1 opacity-75"
+              style="font-size: 0.8rem; border-left-width: 3px !important;"
+            >
+              <small class="text-warning">↩ In risposta a {{ messages.find(m => m.id === msg.replyTo)?.senderUsername || 'qualcuno' }} : </small>
+              <div class="text-white-50">{{ messages.find(m => m.id === msg.replyTo)?.content || '...' }}</div>
+            </div>
             <!-- Testo -->
             <span>{{ msg.content }}</span>
 
@@ -82,16 +91,39 @@
               </span>
             </div>
 
-            <!-- AZIONI (appaiono al hover tramite CSS) -->
-            <div class="msg-actions d-flex gap-1 mt-1" @click.stop>
-              <button class="btn btn-sm btn-light py-0 px-1" @click.stop="toggleReactionPicker(msg.id)" title="Reagisci">😀</button>
-              <button class="btn btn-sm btn-light py-0 px-1" @click.stop="openForwardModal(msg)" title="Inoltra">↩</button>
+            <!-- MENU A TENDINA -->
+            <div class="position-relative" @click.stop>
               <button
-                v-if="msg.senderId === authStore.identifier"
-                class="btn btn-sm btn-danger py-0 px-1"
-                @click.stop="deleteMessage(msg.id)"
-                title="Elimina"
-              >🗑</button>
+                class="btn btn-sm btn-light py-0 px-1 msg-actions"
+                @click.stop="toggleMenu(msg.id)"
+                title="Azioni"
+              >⋮</button>
+              <div
+                v-if="activeMenuMsgId === msg.id"
+                class="position-absolute bg-white border rounded shadow-sm py-1"
+                style="min-width: 140px; z-index: 100;"
+                :style="msg.senderId === authStore.identifier ? 'right: 0;' : 'left: 0;'"
+              >
+                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1"
+                        @click.stop="toggleReactionPicker(msg.id); toggleMenu(null)">
+                  😀 Reagisci
+                </button>
+                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1"
+                        @click.stop="replyToMessage(msg); toggleMenu(null)">
+                  💬 Rispondi
+                </button>
+                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1"
+                        @click.stop="openForwardModal(msg); toggleMenu(null)">
+                  ↪️ Inoltra
+                </button>
+                <div v-if="msg.senderId === authStore.identifier">
+                  <hr class="my-1"/>
+                  <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
+                          @click.stop="deleteMessage(msg.id); toggleMenu(null)">
+                    🗑 Elimina
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
           <!-- fine BUBBLE -->
@@ -128,6 +160,13 @@
       <!-- fine v-for -->
 
     </div>
+    <!-- Banner reply attiva -->
+    <div v-if="replyingTo" class="d-flex align-items-center bg-light border rounded px-3 py-2 mb-2">
+      <span class="text-muted me-2" style="font-size: 0.85rem;">
+        ↩ Risposta a <strong>{{ replyingTo.senderId === authStore.identifier ? 'Me stesso' : (replyingTo.senderUsername || 'qualcuno') }}</strong>:
+      </span>
+      <button class="btn btn-sm btn-outline-secondary ms-auto py-0" @click="replyingTo = null">✕</button>
+    </div>
     <!-- fine AREA MESSAGGI -->
 
     <!-- FORM INVIO MESSAGGIO -->
@@ -140,6 +179,7 @@
         required
         :disabled="isSending"
       >
+      
       <button type="submit" class="btn btn-primary" :disabled="isSending || !newMessage">
         {{ isSending ? '...' : 'Invia' }}
       </button>
@@ -259,8 +299,14 @@ const isLoading = ref(true)
 const isSending = ref(false)
 const errorMessage = ref('')
 const newMessage = ref('')
+const replyingTo = ref(null) 
 
 const activeReactionMsgId = ref(null)
+const activeMenuMsgId = ref(null)
+
+const toggleMenu = (msgId) => {
+  activeMenuMsgId.value = activeMenuMsgId.value === msgId ? null : msgId
+}
 const availableEmojis = [
   { label: '👍', value: 'like' },
   { label: '❤️', value: 'heart' },
@@ -330,15 +376,21 @@ const sendMessage = async () => {
   try {
     await api.post(`/conversations/${conversationId}/messages`, {
       content: newMessage.value,
-      type: 'text'
+      type: 'text',
+      replyTo: replyingTo.value?.id || null
     })
     newMessage.value = ''
+     replyingTo.value = null
     await fetchThread()
   } catch (error) {
     alert('Impossibile inviare il messaggio.')
   } finally {
     isSending.value = false
   }
+}
+
+const replyToMessage = (msg) => {
+  replyingTo.value = msg
 }
 
 const deleteMessage = async (messageId) => {
