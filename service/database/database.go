@@ -483,6 +483,9 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 		return Conversation{}, fmt.Errorf("errore recupero conversazione: %w", err)
 	}
 	conv.IsGroup = isGroup == 1
+	if len(conv.Photo) > 0 {
+		conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(conv.Photo)
+	}
 
 	// impostiamo il nome della conversazione: se è una chat diretta, deve essere l'username dell'altro membro
 	if !conv.IsGroup {

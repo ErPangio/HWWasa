@@ -72,7 +72,13 @@
               style="font-size: 0.8rem; border-left-width: 3px !important;"
             >
               <small class="text-warning">↩ In risposta a {{ messages.find(m => m.id === msg.replyTo)?.senderUsername || 'qualcuno' }} : </small>
-              <div class="text-white-50">{{ messages.find(m => m.id === msg.replyTo)?.content || '...' }}</div>
+              <div class="text-white-50">
+                {{
+                  messages.find(m => m.id === msg.replyTo)?.type === 'photo'
+                    ? '📷 Foto'
+                    : (messages.find(m => m.id === msg.replyTo)?.content || '...')
+                }}
+              </div>
             </div>
             <!-- Testo / modifica -->
             <div v-if="editingMsgId === msg.id" class="w-100" @click.stop>
@@ -93,7 +99,26 @@
               </div>
             </div>
 
-            <span v-else>{{ msg.content }}</span>
+            <!-- Contenuto messaggio -->
+            <template v-else>
+              <template v-if="msg.type === 'photo'">
+                <img
+                  :src="parsePhotoContent(msg.content).image"
+                  alt="Foto inviata"
+                  class="img-fluid rounded"
+                  style="max-width: 240px; max-height: 240px; object-fit: cover;"
+                />
+                <div
+                  v-if="parsePhotoContent(msg.content).text"
+                  class="mt-2 text-white"
+                  style="white-space: pre-wrap;"
+                >
+                  {{ parsePhotoContent(msg.content).text }}
+                </div>
+              </template>
+
+              <span v-else>{{ msg.content }}</span>
+            </template>
 
             <!-- Indicatore "inoltrato" -->
             <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
@@ -210,19 +235,61 @@
     <!-- fine AREA MESSAGGI -->
 
     <!-- FORM INVIO MESSAGGIO -->
-    <form @submit.prevent="sendMessage" class="d-flex mt-auto">
-      <input
-        type="text"
-        class="form-control me-2"
-        placeholder="Scrivi un messaggio..."
-        v-model.trim="newMessage"
-        required
-        :disabled="isSending"
-      >
-      
-      <button type="submit" class="btn btn-primary" :disabled="isSending || !newMessage">
-        {{ isSending ? '...' : 'Invia' }}
-      </button>
+    <form @submit.prevent="sendMessage" class="mt-auto">
+      <div v-if="selectedPhotoPreview" class="mb-2 p-2 border rounded bg-light">
+        <img
+          :src="selectedPhotoPreview"
+          alt="Anteprima foto"
+          class="img-fluid rounded mb-2"
+          style="max-width: 140px; max-height: 140px; object-fit: cover;"
+        >
+        <div>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-danger"
+            @click="clearSelectedPhoto"
+            :disabled="isSending || (!newMessage && !selectedPhotoPreview)"
+          >
+            Rimuovi foto
+          </button>
+        </div>
+      </div>
+
+      <div class="d-flex">
+        <input
+          type="text"
+          class="form-control me-2"
+          placeholder="Scrivi un messaggio..."
+          v-model.trim="newMessage"
+          :disabled="isSending"
+        >
+
+        <button
+          type="button"
+          class="btn btn-outline-secondary me-2"
+          @click="openPhotoPicker"
+          :disabled="isSending"
+          title="Aggiungi foto"
+        >
+          📷
+        </button>
+
+        <input
+          ref="photoInput"
+          type="file"
+          accept="image/*"
+          class="d-none"
+          @change="onPhotoSelected"
+        >
+
+        <button
+          type="submit"
+          class="btn btn-primary"
+          :disabled="isSending || (!newMessage && !selectedPhotoPreview)"
+        >
+          {{ isSending ? '...' : 'Invia' }}
+        </button>
+      </div>
     </form>
 
     <!-- MODALE FORWARD -->
@@ -340,6 +407,9 @@ const isSending = ref(false)
 const errorMessage = ref('')
 const newMessage = ref('')
 const replyingTo = ref(null) 
+const photoInput = ref(null)
+const selectedPhoto = ref(null)
+const selectedPhotoPreview = ref('')
 
 const activeReactionMsgId = ref(null)
 const activeMenuMsgId = ref(null)
@@ -388,9 +458,10 @@ const fetchThread = async (shouldScroll = false) => {
       const other = members.find(m => m.id !== authStore.identifier)
       conversationPhoto.value = other?.photo || null
     }
-
+    console.log('THREAD isGroup:', response.data.isGroup)
+    console.log('THREAD photo:', response.data.photo)
+    console.log('THREAD conversationPhoto.value:', conversationPhoto.value)
     messages.value = response.data.messages || []
-    console.log('MESSAGES DEBUG:', JSON.stringify(response.data, null, 2))
 
     const members = response.data.members || []
     const photoMap = {}
@@ -420,19 +491,58 @@ const fetchThread = async (shouldScroll = false) => {
 }
 
 const sendMessage = async () => {
-  if (!newMessage.value) return
+  const text = newMessage.value.trim()
+
+  console.log('=== SEND MESSAGE DEBUG ===')
+  console.log('text:', text)
+  console.log('selectedPhotoPreview exists:', !!selectedPhotoPreview.value)
+  console.log('selectedPhotoPreview:', selectedPhotoPreview.value)
+
+  if (!text && !selectedPhotoPreview.value) {
+    console.log('STOP: né testo né foto')
+    return
+  }
+
   isSending.value = true
+
   try {
-    await api.post(`/conversations/${conversationId}/messages`, {
-      content: newMessage.value,
-      type: 'text',
-      replyTo: replyingTo.value?.id || null
-    })
+    if (selectedPhotoPreview.value) {
+      const payload = {
+      content: JSON.stringify({
+        image: selectedPhotoPreview.value,
+        text: text
+      }),
+        type: 'photo',
+        replyTo: replyingTo.value?.id || null
+      }
+
+      console.log('PHOTO PAYLOAD:', payload)
+
+      const response = await api.post(`/conversations/${conversationId}/messages`, payload)
+      console.log('PHOTO RESPONSE:', response.data)
+
+      clearSelectedPhoto()
+    } else {
+      const payload = {
+        content: text,
+        type: 'text',
+        replyTo: replyingTo.value?.id || null
+      }
+
+      console.log('TEXT PAYLOAD:', payload)
+
+      const response = await api.post(`/conversations/${conversationId}/messages`, payload)
+      console.log('TEXT RESPONSE:', response.data)
+    }
+
     newMessage.value = ''
-     replyingTo.value = null
+    replyingTo.value = null
     await fetchThread(true)
   } catch (error) {
-    alert('Impossibile inviare il messaggio.')
+    console.error('SEND ERROR full:', error)
+    console.error('SEND ERROR status:', error?.response?.status)
+    console.error('SEND ERROR data:', error?.response?.data)
+    alert(`Impossibile inviare il messaggio (${error?.response?.status || 'errore'})`)
   } finally {
     isSending.value = false
   }
@@ -505,6 +615,45 @@ const removeReaction = async (messageId, reactionId) => {
     console.error('Errore rimozione reazione:', error)
   }
 }
+
+const openPhotoPicker = () => {
+  photoInput.value?.click()
+}
+
+const onPhotoSelected = (event) => {
+  const file = event.target.files?.[0]
+  if (!file) return
+
+  const reader = new FileReader()
+  reader.onload = () => {
+    selectedPhoto.value = file
+    selectedPhotoPreview.value = reader.result
+  }
+  reader.readAsDataURL(file)
+}
+
+const clearSelectedPhoto = () => {
+  selectedPhoto.value = null
+  selectedPhotoPreview.value = ''
+  if (photoInput.value) {
+    photoInput.value.value = ''
+  }
+}
+
+const parsePhotoContent = (content) => {
+  try {
+    const parsed = JSON.parse(content)
+    return {
+      image: parsed.image || '',
+      text: parsed.text || ''
+    }
+  } catch {
+    return {
+      image: content,
+      text: ''
+    }
+  }
+} 
 
 const openForwardModal = (msg) => {
   msgToForward.value = msg

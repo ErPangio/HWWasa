@@ -51,7 +51,7 @@
             <small class="text-muted">{{ formatDate(conv.lastMessageDate) }}</small>
           </div>
           <p class="mb-1 text-truncate text-muted" style="max-width: 80%;">
-            {{ conv.lastMessageText || 'Nessun messaggio' }}
+            {{ getConversationPreview(conv.lastMessageText) }}
           </p>
         </div>
       </router-link>
@@ -157,6 +157,25 @@ const fetchConversations = async () => {
   } finally {
     isLoading.value = false
   }
+}
+
+const getConversationPreview = (preview) => {
+  if (!preview) return 'Nessun messaggio'
+
+  if (preview.startsWith('data:image/')) {
+    return '📷 Foto'
+  }
+
+  try {
+    const parsed = JSON.parse(preview)
+    if (parsed.image) {
+      return parsed.text ? `📷 ${parsed.text}` : '📷 Foto'
+    }
+  } catch {
+    // non è JSON, continua come testo normale
+  }
+
+  return preview
 }
 
 const handleLogout = () => {
