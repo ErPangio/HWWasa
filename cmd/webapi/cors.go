@@ -17,7 +17,7 @@ func applyCORSHandler(h http.Handler) http.Handler {
 		w.Header().Set("Access-Control-Max-Age", "1")
 
 		// Indichiamo quali metodi HTTP sono permessi
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH,  DELETE, OPTIONS")
 
 		// Indichiamo quali header HTTP sono permessi nelle richieste
 		// Authorization è fondamentale per il nostro Bearer token

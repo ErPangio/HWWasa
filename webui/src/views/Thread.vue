@@ -74,8 +74,26 @@
               <small class="text-warning">↩ In risposta a {{ messages.find(m => m.id === msg.replyTo)?.senderUsername || 'qualcuno' }} : </small>
               <div class="text-white-50">{{ messages.find(m => m.id === msg.replyTo)?.content || '...' }}</div>
             </div>
-            <!-- Testo -->
-            <span>{{ msg.content }}</span>
+            <!-- Testo / modifica -->
+            <div v-if="editingMsgId === msg.id" class="w-100" @click.stop>
+              <input
+                v-model="editingContent"
+                type="text"
+                class="form-control form-control-sm mb-2"
+                @keyup.enter="saveEdit(msg)"
+                @keyup.esc="cancelEdit"
+              />
+              <div class="d-flex gap-2 justify-content-end">
+                <button class="btn btn-light btn-sm" @click.stop="saveEdit(msg)">
+                  Salva
+                </button>
+                <button class="btn btn-outline-light btn-sm" @click.stop="cancelEdit">
+                  Annulla
+                </button>
+              </div>
+            </div>
+
+            <span v-else>{{ msg.content }}</span>
 
             <!-- Indicatore "inoltrato" -->
             <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
@@ -104,24 +122,30 @@
                 style="min-width: 140px; z-index: 100;"
                 :style="msg.senderId === authStore.identifier ? 'right: 0;' : 'left: 0;'"
               >
-                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1"
+                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
                         @click.stop="toggleReactionPicker(msg.id); toggleMenu(null)">
                   😀 Reagisci
                 </button>
-                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1"
+                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
                         @click.stop="replyToMessage(msg); toggleMenu(null)">
                   💬 Rispondi
                 </button>
-                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1"
+                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
                         @click.stop="openForwardModal(msg); toggleMenu(null)">
                   ↪️ Inoltra
                 </button>
+                
                 <div v-if="msg.senderId === authStore.identifier">
                   <hr class="my-1"/>
                   <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
                           @click.stop="deleteMessage(msg.id); toggleMenu(null)">
                     🗑 Elimina
                   </button>
+                  <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
+                  @click.stop="startEdit(msg)"; toggleMenu(null)
+                >
+                  ✏️ Modifica
+                </button>
                 </div>
               </div>
             </div>
@@ -142,25 +166,33 @@
             >{{ emoji.label }}</span>
           </div>
 
-          <!-- REACTIONS ESISTENTI -->
           <div
             v-if="msg.reactions && msg.reactions.length > 0"
             class="bg-white border rounded px-2 py-1 mt-1 d-flex flex-wrap gap-1"
             style="font-size: 0.85rem; width: fit-content;"
+            @click.stop
           >
-            <button
-              v-for="(reaction, i) in msg.reactions"
-              :key="i"
-              type="button"
-              class="btn btn-sm p-0 border-0 bg-transparent"
-              @click.stop.prevent="removeReaction(msg.id, reaction.id)"
-              style="cursor: pointer; margin-right: 4px;"
-              title="Clicca per rimuovere"
-            >
-              {{ reaction.emoji }} {{ reaction.username }}
-            </button>
-          </div>
+            <template v-for="reaction in msg.reactions" :key="reaction.id">
+              <button
+                v-if="reaction.userId === authStore.identifier"
+                type="button"
+                class="btn btn-sm p-0 border-0 bg-transparent"
+                @click.stop.prevent="removeReaction(msg.id, reaction.id)"
+                style="cursor: pointer; margin-right: 4px;"
+                title="Clicca per rimuovere"
+              >
+                {{ reaction.emoji }} {{ reaction.username }}
+              </button>
 
+              <span
+                v-else
+                class="btn btn-sm p-0 border-0 bg-transparent"
+                style="cursor: default; margin-right: 4px;"
+              >
+                {{ reaction.emoji }} {{ reaction.username }}
+              </span>
+            </template>
+          </div>
         </div>
         <!-- fine Contenuto messaggio -->
 
@@ -311,6 +343,8 @@ const replyingTo = ref(null)
 
 const activeReactionMsgId = ref(null)
 const activeMenuMsgId = ref(null)
+const editingMsgId = ref(null)
+const editingContent = ref('')
 
 const toggleMenu = (msgId) => {
   activeMenuMsgId.value = activeMenuMsgId.value === msgId ? null : msgId
@@ -339,13 +373,14 @@ onMounted(async () => {
   await fetchThread()
 })
 
-const fetchThread = async () => {
+const fetchThread = async (shouldScroll = false) => {
   isLoading.value = true
   errorMessage.value = ''
+
   try {
     const response = await api.get(`/conversations/${conversationId}`)
     conversationName.value = response.data.name || 'Chat'
-    // Foto: per il gruppo usa la foto del gruppo, per 1-a-1 usa la foto dell'altro membro
+
     if (response.data.isGroup) {
       conversationPhoto.value = response.data.photo || null
     } else {
@@ -353,9 +388,10 @@ const fetchThread = async () => {
       const other = members.find(m => m.id !== authStore.identifier)
       conversationPhoto.value = other?.photo || null
     }
+
     messages.value = response.data.messages || []
     console.log('MESSAGES DEBUG:', JSON.stringify(response.data, null, 2))
-    // Costruisce la mappa userId → foto dai membri della conversazione
+
     const members = response.data.members || []
     const photoMap = {}
     for (const member of members) {
@@ -363,10 +399,14 @@ const fetchThread = async () => {
         photoMap[member.id] = member.photo
       }
     }
+
     memberPhotos.value = photoMap
     isGroup.value = response.data.isGroup || false
     groupMembers.value = response.data.members || []
-    scrollToBottom()
+
+    if (shouldScroll) {
+      scrollToBottom()
+    }
   } catch (error) {
     if (error.response && error.response.status === 404) {
       conversationName.value = conversationId
@@ -390,7 +430,7 @@ const sendMessage = async () => {
     })
     newMessage.value = ''
      replyingTo.value = null
-    await fetchThread()
+    await fetchThread(true)
   } catch (error) {
     alert('Impossibile inviare il messaggio.')
   } finally {
@@ -400,6 +440,33 @@ const sendMessage = async () => {
 
 const replyToMessage = (msg) => {
   replyingTo.value = msg
+}
+
+const startEdit = (msg) => {
+  editingMsgId.value = msg.id
+  editingContent.value = msg.content
+  activeMenuMsgId.value = null
+}
+
+const cancelEdit = () => {
+  editingMsgId.value = null
+  editingContent.value = ''
+}
+
+const saveEdit = async (msg) => {
+  const content = editingContent.value.trim()
+  if (!content) return
+
+  try {
+    await api.patch(`/conversations/${conversationId}/messages/${msg.id}`, {
+      content: content
+    })
+
+    cancelEdit()
+    await fetchThread()
+  } catch (error) {
+    alert('Impossibile modificare il messaggio.')
+  }
 }
 
 const deleteMessage = async (messageId) => {

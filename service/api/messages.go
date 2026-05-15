@@ -2,10 +2,18 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/ErPangio/HWWasa/service/api/reqcontext"
 	"github.com/julienschmidt/httprouter"
+)
+
+var (
+	ErrForbidden            = errors.New("forbidden")
+	ErrMessageNotFound      = errors.New("message not found")
+	ErrConversationMismatch = errors.New("conversation mismatch")
 )
 
 // sendMessageRequest è il body JSON per inviare un messaggio
@@ -235,4 +243,65 @@ func (rt *_router) updateMessageStatus(w http.ResponseWriter, r *http.Request, p
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// editMessage gestisce PATCH /conversations/:conversationId/messages/:messageId
+// Permette all'autore di un messaggio di modificarne il contenuto.
+// Corrisponde all'operationId "editMessageInConversation" nella spec api.yaml.
+func (rt *_router) editMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	messageID := ps.ByName("messageId")
+	if messageID == "" {
+		http.Error(w, "messageId mancante", http.StatusBadRequest)
+		return
+	}
+
+	conversationID := ps.ByName("conversationId")
+	if conversationID == "" {
+		http.Error(w, "conversationId mancante", http.StatusBadRequest)
+		return
+	}
+
+	var body struct {
+		Content string `json:"content"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "body non valido", http.StatusBadRequest)
+		return
+	}
+
+	body.Content = strings.TrimSpace(body.Content)
+	if body.Content == "" {
+		http.Error(w, "content non può essere vuoto", http.StatusBadRequest)
+		return
+	}
+	if len(body.Content) > 1000 {
+		http.Error(w, "content supera 1000 caratteri", http.StatusBadRequest)
+		return
+	}
+
+	updatedMsg, err := rt.db.EditMessage(conversationID, messageID, ctx.UserID, body.Content)
+	if err != nil {
+		if errors.Is(err, ErrForbidden) {
+			http.Error(w, "non sei l'autore di questo messaggio", http.StatusForbidden)
+			return
+		}
+		if errors.Is(err, ErrMessageNotFound) {
+			http.Error(w, "messaggio non trovato", http.StatusNotFound)
+			return
+		}
+		if errors.Is(err, ErrConversationMismatch) {
+			http.Error(w, "messaggio non appartenente alla conversazione", http.StatusNotFound)
+			return
+		}
+
+		ctx.Logger.WithError(err).Error("editMessage: errore DB")
+		http.Error(w, "errore interno del server", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(updatedMsg); err != nil {
+		ctx.Logger.WithError(err).Error("editMessage: errore encoding risposta")
+	}
 }

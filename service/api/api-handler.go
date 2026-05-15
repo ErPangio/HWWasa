@@ -27,6 +27,8 @@ func (rt *_router) Handler() http.Handler {
 		rt.wrap(rt.sendMessage))
 	rt.router.DELETE("/conversations/:conversationId/messages/:messageId",
 		rt.wrap(rt.deleteMessage))
+	rt.router.PATCH("/conversations/:conversationId/messages/:messageId",
+		rt.wrap(rt.editMessage))
 	rt.router.POST("/conversations/:conversationId/messages/:messageId/forward",
 		rt.wrap(rt.forwardMessage))
 	rt.router.PUT("/conversations/:conversationId/messages/:messageId/reactions/:reactionId",

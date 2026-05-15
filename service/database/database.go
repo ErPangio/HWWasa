@@ -9,6 +9,12 @@ import (
 	"time"
 )
 
+var (
+	ErrForbidden            = errors.New("forbidden")
+	ErrMessageNotFound      = errors.New("message not found")
+	ErrConversationMismatch = errors.New("conversation mismatch")
+)
+
 // =============================================================================
 // INTERFACCIA PUBBLICA
 // =============================================================================
@@ -33,6 +39,7 @@ type AppDatabase interface {
 	// Messaggi
 	CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error)
 	DeleteMessage(messageID string, userID string) error
+	EditMessage(conversationID string, messageID string, userID string, content string) (Message, error)
 	ForwardMessage(messageID string, targetConversationID string, senderID string) (Message, error)
 	UpdateMessageStatus(messageID string, userID string, status string) error
 
@@ -94,6 +101,7 @@ type Reaction struct {
 	ID       string `json:"id"`
 	Emoji    string `json:"emoji"`
 	Username string `json:"username"`
+	UserID   string `json:"userId"`
 }
 
 // =============================================================================
@@ -543,7 +551,7 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 	// Dopo aver caricato tutti i messaggi, per ognuno carichiamo le reactions
 	for i := range conv.Messages {
 		reactionRows, err := db.c.Query(`
-			SELECT r.id, r.reaction, u.username
+			SELECT r.id, r.user_id, r.reaction, u.username
 			FROM reactions r
 			JOIN users u ON r.user_id = u.id
 			WHERE r.message_id = ?
@@ -556,7 +564,7 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 		var reactions []Reaction
 		for reactionRows.Next() {
 			var r Reaction
-			err := reactionRows.Scan(&r.ID, &r.Emoji, &r.Username)
+			err := reactionRows.Scan(&r.ID, &r.UserID, &r.Emoji, &r.Username)
 			if err != nil {
 				continue
 			}
@@ -617,6 +625,111 @@ func (db *appdbimpl) DeleteMessage(messageID string, userID string) error {
 		return fmt.Errorf("messaggio non trovato o non sei il mittente")
 	}
 	return nil
+}
+
+// EditMessage aggiorna il contenuto di un messaggio.
+// Verifica che chi fa la richiesta sia l'autore del messaggio.
+// Corrisponde a PATCH /conversations/{id}/messages/{msgId} nella spec.
+func (db *appdbimpl) EditMessage(conversationID string, messageID string, userID string, content string) (Message, error) {
+	var msg Message
+	var senderID string
+	var replyToID sql.NullString
+
+	err := db.c.QueryRow(
+		`SELECT id, conversation_id, sender_id, content, type, reply_to_id, timestamp
+		 FROM messages WHERE id = ?`,
+		messageID,
+	).Scan(
+		&msg.ID,
+		&msg.ConversationID,
+		&senderID,
+		&msg.Content,
+		&msg.Type,
+		&replyToID,
+		&msg.Timestamp,
+	)
+	if err == sql.ErrNoRows {
+		return Message{}, ErrMessageNotFound
+	}
+	if err != nil {
+		return Message{}, fmt.Errorf("EditMessage query: %w", err)
+	}
+
+	if replyToID.Valid {
+		reply := replyToID.String
+		msg.ReplyToID = &reply
+	} else {
+		msg.ReplyToID = nil
+	}
+
+	if msg.ConversationID != conversationID {
+		return Message{}, ErrConversationMismatch
+	}
+
+	if senderID != userID {
+		return Message{}, ErrForbidden
+	}
+
+	_, err = db.c.Exec(
+		`UPDATE messages SET content = ? WHERE id = ?`,
+		content, messageID,
+	)
+	if err != nil {
+		return Message{}, fmt.Errorf("EditMessage update: %w", err)
+	}
+
+	replyToID = sql.NullString{}
+
+	err = db.c.QueryRow(
+		`SELECT m.id, m.conversation_id, m.sender_id, u.username,
+		        m.content, m.type, m.reply_to_id, m.timestamp
+		 FROM messages m
+		 JOIN users u ON u.id = m.sender_id
+		 WHERE m.id = ?`,
+		messageID,
+	).Scan(
+		&msg.ID,
+		&msg.ConversationID,
+		&msg.SenderID,
+		&msg.SenderUsername,
+		&msg.Content,
+		&msg.Type,
+		&replyToID,
+		&msg.Timestamp,
+	)
+	if err != nil {
+		return Message{}, fmt.Errorf("EditMessage reload: %w", err)
+	}
+
+	if replyToID.Valid {
+		reply := replyToID.String
+		msg.ReplyToID = &reply
+	} else {
+		msg.ReplyToID = nil
+	}
+
+	rows, err := db.c.Query(
+		`SELECT r.id, u.username, r.reaction
+		 FROM reactions r
+		 JOIN users u ON u.id = r.user_id
+		 WHERE r.message_id = ?`,
+		messageID,
+	)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var reaction Reaction
+			if err := rows.Scan(&reaction.ID, &reaction.Username, &reaction.Emoji); err == nil {
+				msg.Reactions = append(msg.Reactions, reaction)
+			}
+		}
+	}
+
+	if msg.Reactions == nil {
+		msg.Reactions = []Reaction{}
+	}
+
+	return msg, nil
 }
 
 // ForwardMessage inoltra un messaggio in un'altra conversazione
