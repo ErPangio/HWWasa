@@ -4,15 +4,9 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
-	"errors"
-	"fmt"
+	apierrors "github.com/ErPangio/HWWasa/service/apierrors"	
+		"fmt"
 	"time"
-)
-
-var (
-	ErrForbidden            = errors.New("forbidden")
-	ErrMessageNotFound      = errors.New("message not found")
-	ErrConversationMismatch = errors.New("conversation mismatch")
 )
 
 // =============================================================================
@@ -652,7 +646,7 @@ func (db *appdbimpl) EditMessage(conversationID string, messageID string, userID
 		&msg.Timestamp,
 	)
 	if err == sql.ErrNoRows {
-		return Message{}, ErrMessageNotFound
+		return Message{}, apierrors.ErrMessageNotFound
 	}
 	if err != nil {
 		return Message{}, fmt.Errorf("EditMessage query: %w", err)
@@ -666,11 +660,11 @@ func (db *appdbimpl) EditMessage(conversationID string, messageID string, userID
 	}
 
 	if msg.ConversationID != conversationID {
-		return Message{}, ErrConversationMismatch
+		return Message{}, apierrors.ErrConversationMismatch
 	}
 
 	if senderID != userID {
-		return Message{}, ErrForbidden
+		return Message{}, apierrors.ErrForbidden
 	}
 
 	_, err = db.c.Exec(
