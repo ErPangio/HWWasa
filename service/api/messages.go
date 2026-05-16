@@ -2,20 +2,13 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
+	apierrors "github.com/ErPangio/HWWasa/service/apierrors"
 	"net/http"
 	"strings"
 
 	"github.com/ErPangio/HWWasa/service/api/reqcontext"
 	"github.com/julienschmidt/httprouter"
 )
-
-var (
-	ErrForbidden            = errors.New("forbidden")
-	ErrMessageNotFound      = errors.New("message not found")
-	ErrConversationMismatch = errors.New("conversation mismatch")
-)
-
 // sendMessageRequest è il body JSON per inviare un messaggio
 type sendMessageRequest struct {
 	Content   string  `json:"content"`
@@ -281,15 +274,15 @@ func (rt *_router) editMessage(w http.ResponseWriter, r *http.Request, ps httpro
 
 	updatedMsg, err := rt.db.EditMessage(conversationID, messageID, ctx.UserID, body.Content)
 	if err != nil {
-		if errors.Is(err, ErrForbidden) {
+		if errors.Is(err, apierrors.ErrForbidden) {
 			http.Error(w, "non sei l'autore di questo messaggio", http.StatusForbidden)
 			return
 		}
-		if errors.Is(err, ErrMessageNotFound) {
+		if errors.Is(err, apierrors.ErrMessageNotFound) {
 			http.Error(w, "messaggio non trovato", http.StatusNotFound)
 			return
 		}
-		if errors.Is(err, ErrConversationMismatch) {
+		if errors.Is(err, apierrors.ErrConversationMismatch) {
 			http.Error(w, "messaggio non appartenente alla conversazione", http.StatusNotFound)
 			return
 		}
