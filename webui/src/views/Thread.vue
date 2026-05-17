@@ -167,10 +167,9 @@
                     🗑 Elimina
                   </button>
                   <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
-                  @click.stop="startEdit(msg)"; toggleMenu(null)
-                >
-                  ✏️ Modifica
-                </button>
+                  @click.stop="startEdit(msg); toggleMenu(null)">
+                    ✏️ Modifica
+                  </button>
                 </div>
               </div>
             </div>
@@ -458,10 +457,33 @@ const fetchThread = async (shouldScroll = false) => {
       const other = members.find(m => m.id !== authStore.identifier)
       conversationPhoto.value = other?.photo || null
     }
+
     console.log('THREAD isGroup:', response.data.isGroup)
     console.log('THREAD photo:', response.data.photo)
     console.log('THREAD conversationPhoto.value:', conversationPhoto.value)
     messages.value = response.data.messages || []
+
+    const unreadIncomingMessages = messages.value.filter(msg =>
+      msg.senderId !== authStore.identifier && msg.status !== 'read'
+    )
+
+    await Promise.all(
+      unreadIncomingMessages.map(msg =>
+        api.put(`/conversations/${conversationId}/messages/${msg.id}/status`, {
+          status: 'read'
+        }).catch(err => {
+          console.error(`Errore aggiornamento status messaggio ${msg.id}:`, err)
+        })
+      )
+    )
+
+    if (unreadIncomingMessages.length > 0) {
+      messages.value = messages.value.map(msg =>
+        msg.senderId !== authStore.identifier
+          ? { ...msg, status: 'read' }
+          : msg
+      )
+    }
 
     const members = response.data.members || []
     const photoMap = {}
@@ -713,12 +735,13 @@ const removeMember = async (userId) => {
 
 //lasciare il gruppo
 const leaveGroup = async () => {
-  console.log('Rimuovo userId:', userId)
   if (!confirm('Vuoi lasciare il gruppo?')) return
   try {
     await api.delete(`/groups/${conversationId}/members/${authStore.identifier}`)
     router.push({ name: 'Dashboard' })
-  } catch (e) { alert("Errore uscita dal gruppo.") }
+  } catch (error) { 
+    errorMessage.value = 'Impossibile lasciare il gruppo.'
+   }
 }
 
 //aggiorna nome gruppo

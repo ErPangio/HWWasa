@@ -179,6 +179,7 @@ func createTables(db *sql.DB) error {
 			type            TEXT NOT NULL DEFAULT 'text',
 			reply_to_id     TEXT,
 			timestamp       TEXT NOT NULL,
+			status TEXT NOT NULL DEFAULT 'sent',
 			FOREIGN KEY (conversation_id) REFERENCES conversations(id),
 			FOREIGN KEY (sender_id) REFERENCES users(id)
 		);
@@ -521,7 +522,7 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 	// Recuperiamo i messaggi della conversazione
 	msgRows, err := db.c.Query(`
 		SELECT m.id, m.conversation_id, m.sender_id, u.username,
-           m.content, m.type, m.reply_to_id, m.timestamp
+           m.content, m.type, m.reply_to_id, m.timestamp, m.status
 		FROM messages m
 		JOIN users u ON m.sender_id = u.id
 		WHERE m.conversation_id = ?
@@ -537,7 +538,7 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 		var msg Message
 		if err := msgRows.Scan(
 			&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.SenderUsername,
-			&msg.Content, &msg.Type, &msg.ReplyToID, &msg.Timestamp,
+			&msg.Content, &msg.Type, &msg.ReplyToID, &msg.Timestamp, &msg.Status,
 		); err != nil {
 			return Conversation{}, fmt.Errorf("errore scan messaggio: %w", err)
 		}
