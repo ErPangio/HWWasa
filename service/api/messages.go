@@ -2,13 +2,16 @@ package api
 
 import (
 	"encoding/json"
-	apierrors "github.com/ErPangio/HWWasa/service/apierrors"
+	"errors"
 	"net/http"
 	"strings"
+
+	apierrors "github.com/ErPangio/HWWasa/service/apierrors"
 
 	"github.com/ErPangio/HWWasa/service/api/reqcontext"
 	"github.com/julienschmidt/httprouter"
 )
+
 // sendMessageRequest è il body JSON per inviare un messaggio
 type sendMessageRequest struct {
 	Content   string  `json:"content"`

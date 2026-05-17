@@ -4,9 +4,11 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
-	apierrors "github.com/ErPangio/HWWasa/service/apierrors"	
-		"fmt"
+	"errors"
+	"fmt"
 	"time"
+
+	apierrors "github.com/ErPangio/HWWasa/service/apierrors"
 )
 
 // =============================================================================
