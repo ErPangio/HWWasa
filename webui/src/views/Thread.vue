@@ -387,7 +387,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, nextTick } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
@@ -438,9 +438,14 @@ const newGroupName = ref('')
 const newGroupPhoto = ref(null)
 const newMemberUsername = ref('')
 
-onMounted(async () => {
-  await fetchThread()
+let pollingInterval = null
+  onMounted(async () => {
+  await fetchThread(true)
+    pollingInterval = setInterval(() => fetchThread(false), 3000)
 })
+  onUnmounted(() => {
+            clearInterval(pollingInterval)
+})    
 
 const fetchThread = async (shouldScroll = false) => {
   isLoading.value = true
