@@ -26,8 +26,7 @@ export const useAuthStore = defineStore('auth', {
         // e restituisce { "identifier": "UUID" }
         // Inviamo sia "name" che "username" nel JSON per evitare conflitti con il backend
         const response = await api.post('/session', { 
-          name: usernameToLogin,
-          username: usernameToLogin
+          name: usernameToLogin
         })
         
         const newIdentifier = response.data.identifier

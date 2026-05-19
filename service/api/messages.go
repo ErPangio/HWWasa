@@ -153,63 +153,56 @@ func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps htt
 // commentMessage gestisce PUT /conversations/:conversationId/messages/:messageId/reactions/:reactionId
 // Aggiunge una reazione (emoji) a un messaggio.
 func (rt *_router) commentMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-
-	// Leggiamo i parametri dall'URL
 	messageID := ps.ByName("messageId")
-	reactionID := ps.ByName("reactionId")
 
-	if messageID == "" || reactionID == "" {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
-
-	// Il body contiene l'emoji della reazione
-	var req struct {
+	var body struct {
 		Reaction string `json:"reaction"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		ctx.Logger.WithError(err).Error("errore lettura body")
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
-	if req.Reaction == "" {
+	if messageID == "" || body.Reaction == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
-	// Aggiungiamo la reazione nel database
-	if err := rt.db.AddReaction(messageID, ctx.UserID, req.Reaction); err != nil {
+	if err := rt.db.AddReaction(messageID, ctx.UserID, body.Reaction); err != nil {
 		ctx.Logger.WithError(err).Error("errore aggiunta reazione")
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 
-	// 204 No Content → operazione riuscita
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // uncommentMessage gestisce DELETE /conversations/:conversationId/messages/:messageId/reactions/:reactionId
 // Rimuove una reazione da un messaggio.
 func (rt *_router) uncommentMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-
-	// Leggiamo i parametri dall'URL
 	messageID := ps.ByName("messageId")
-	reactionID := ps.ByName("reactionId")
 
-	if messageID == "" || reactionID == "" {
+	var body struct {
+		Reaction string `json:"reaction"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		ctx.Logger.WithError(err).Error("errore lettura body")
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
-	// Rimuoviamo la reazione dal database
-	if err := rt.db.RemoveReaction(messageID, ctx.UserID, reactionID); err != nil {
+	if messageID == "" || body.Reaction == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+
+	if err := rt.db.RemoveReaction(messageID, ctx.UserID, body.Reaction); err != nil {
 		ctx.Logger.WithError(err).Error("errore rimozione reazione")
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 
-	// 204 No Content → operazione riuscita
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -300,4 +293,18 @@ func (rt *_router) editMessage(w http.ResponseWriter, r *http.Request, ps httpro
 	if err := json.NewEncoder(w).Encode(updatedMsg); err != nil {
 		ctx.Logger.WithError(err).Error("editMessage: errore encoding risposta")
 	}
+}
+
+// getMessages gestisce GET /conversations/:conversationId/messages
+func (rt *_router) getMessages(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	conversationID := ps.ByName("conversationId")
+
+	messages, err := rt.db.GetMessages(conversationID, ctx.UserID)
+	if err != nil {
+		http.Error(w, "errore nel recupero messaggi", http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(messages)
 }

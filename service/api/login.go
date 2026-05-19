@@ -10,7 +10,7 @@ import (
 // doLoginRequest è la struttura del body JSON che il client manda
 // quando fa il login. Contiene solo il nome utente.
 type doLoginRequest struct {
-	Username string `json:"username"`
+	Username string `json:"name"`
 }
 
 // doLoginResponse è la struttura della risposta JSON che mandiamo

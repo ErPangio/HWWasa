@@ -201,7 +201,7 @@
                 v-if="reaction.userId === authStore.identifier"
                 type="button"
                 class="btn btn-sm p-0 border-0 bg-transparent"
-                @click.stop.prevent="removeReaction(msg.id, reaction.id)"
+                @click.stop.prevent="removeReaction(msg.id, reaction.emoji)"
                 style="cursor: pointer; margin-right: 4px;"
                 title="Clicca per rimuovere"
               >
@@ -618,8 +618,8 @@ const toggleReactionPicker = (messageId) => {
 const sendReaction = async (messageId, reactionValue) => {
   activeReactionMsgId.value = null
   try {
-    await api.put(
-      `/conversations/${conversationId}/messages/${messageId}/reactions/${reactionValue}`,
+    await api.post(
+      `/conversations/${conversationId}/messages/${messageId}/reactions`,
       { reaction: reactionValue }
     )
     await fetchThread()
@@ -629,9 +629,10 @@ const sendReaction = async (messageId, reactionValue) => {
   }
 }
 
-const removeReaction = async (messageId, reactionId) => {
+const removeReaction = async (messageId, reactionValue) => {
   try {
-    await api.delete(`/conversations/${conversationId}/messages/${messageId}/reactions/${reactionId}`)
+    await api.delete(`/conversations/${conversationId}/messages/${messageId}/reactions`,
+      { data: { reaction: reactionValue } })
     await fetchThread()
   } catch (error) {
     console.error('Errore rimozione reazione:', error)

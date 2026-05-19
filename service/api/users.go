@@ -24,7 +24,7 @@ func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps http
 	// ------------------------------------------------------------------
 	// Quando il client chiama PUT /users/mario123,
 	// ps.ByName("userId") restituisce "mario123"
-	userID := ps.ByName("userId")
+	userID := ctx.UserID
 
 	// ------------------------------------------------------------------
 	// PASSO 2: Controlliamo che l'utente stia modificando se stesso

@@ -14,7 +14,7 @@ import (
 func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
 
 	// Leggiamo i parametri dall'URL
-	groupID := ps.ByName("groupId")
+	groupID := ps.ByName("conversationId")
 	userID := ps.ByName("userId")
 
 	if groupID == "" || userID == "" {
@@ -41,8 +41,8 @@ func (rt *_router) addToGroup(w http.ResponseWriter, r *http.Request, ps httprou
 func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
 
 	// Leggiamo i parametri dall'URL
-	groupID := ps.ByName("groupId")
-	userID := ps.ByName("userId")
+	groupID := ps.ByName("conversationId")
+	userID := ctx.UserID // L'utente può rimuovere solo se stesso, quindi userID = ctx.UserID
 
 	if groupID == "" || userID == "" {
 		w.WriteHeader(http.StatusBadRequest)
@@ -65,7 +65,7 @@ func (rt *_router) leaveGroup(w http.ResponseWriter, r *http.Request, ps httprou
 func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
 
 	// Leggiamo il parametro dall'URL
-	groupID := ps.ByName("groupId")
+	groupID := ps.ByName("conversationId")
 	if groupID == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -109,7 +109,7 @@ func (rt *_router) setGroupName(w http.ResponseWriter, r *http.Request, ps httpr
 func (rt *_router) setGroupPhoto(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
 
 	// Leggiamo il parametro dall'URL
-	groupID := ps.ByName("groupId")
+	groupID := ps.ByName("conversationId")
 	if groupID == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
@@ -138,5 +138,18 @@ func (rt *_router) setGroupPhoto(w http.ResponseWriter, r *http.Request, ps http
 	}
 
 	// 204 No Content → aggiornamento riuscito
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// removeMember gestisce DELETE /conversations/:conversationId/members/:userId
+func (rt *_router) removeMember(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+	conversationID := ps.ByName("conversationId")
+
+	err := rt.db.RemoveMemberFromGroup(conversationID, ctx.UserID)
+	if err != nil {
+		http.Error(w, "errore nella rimozione del membro", http.StatusInternalServerError)
+		return
+	}
+
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -38,10 +38,11 @@ type AppDatabase interface {
 	EditMessage(conversationID string, messageID string, userID string, content string) (Message, error)
 	ForwardMessage(messageID string, targetConversationID string, senderID string) (Message, error)
 	UpdateMessageStatus(messageID string, userID string, status string) error
+	GetMessages(conversationID, userID string) ([]Message, error)
 
 	// Reazioni
 	AddReaction(messageID string, userID string, reaction string) error
-	RemoveReaction(messageID string, userID string, reactionID string) error
+	RemoveReaction(messageID string, userID string, reaction string) error
 
 	// Gruppi
 	AddMemberToGroup(groupID string, userID string, requesterID string) error
@@ -522,61 +523,11 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 	}
 
 	// Recuperiamo i messaggi della conversazione
-	msgRows, err := db.c.Query(`
-		SELECT m.id, m.conversation_id, m.sender_id, u.username,
-           m.content, m.type, m.reply_to_id, m.timestamp, m.status
-		FROM messages m
-		JOIN users u ON m.sender_id = u.id
-		WHERE m.conversation_id = ?
-		ORDER BY m.timestamp ASC
-	`, conversationID)
+	msgRows, err := db.GetMessages(conversationID, userID)
 	if err != nil {
-		return Conversation{}, fmt.Errorf("errore recupero messaggi: %w", err)
+		return Conversation{}, err
 	}
-	defer msgRows.Close()
-
-	conv.Messages = []Message{}
-	for msgRows.Next() {
-		var msg Message
-		if err := msgRows.Scan(
-			&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.SenderUsername,
-			&msg.Content, &msg.Type, &msg.ReplyToID, &msg.Timestamp, &msg.Status,
-		); err != nil {
-			return Conversation{}, fmt.Errorf("errore scan messaggio: %w", err)
-		}
-		msg.Reactions = []Reaction{}
-		conv.Messages = append(conv.Messages, msg)
-	}
-
-	// Dopo aver caricato tutti i messaggi, per ognuno carichiamo le reactions
-	for i := range conv.Messages {
-		reactionRows, err := db.c.Query(`
-			SELECT r.id, r.user_id, r.reaction, u.username
-			FROM reactions r
-			JOIN users u ON r.user_id = u.id
-			WHERE r.message_id = ?
-		`, conv.Messages[i].ID)
-		if err != nil {
-			conv.Messages[i].Reactions = []Reaction{}
-			continue
-		}
-
-		var reactions []Reaction
-		for reactionRows.Next() {
-			var r Reaction
-			err := reactionRows.Scan(&r.ID, &r.UserID, &r.Emoji, &r.Username)
-			if err != nil {
-				continue
-			}
-			reactions = append(reactions, r)
-		}
-		reactionRows.Close()
-
-		if reactions == nil {
-			reactions = []Reaction{}
-		}
-		conv.Messages[i].Reactions = reactions
-	}
+	conv.Messages = msgRows
 
 	return conv, nil
 }
@@ -584,6 +535,75 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 // =============================================================================
 // MESSAGGI
 // =============================================================================
+
+// GetMessages restituisce tutti i messaggi di una conversazione, con reactions.
+func (db *appdbimpl) GetMessages(conversationID string, userID string) ([]Message, error) {
+	// Verifica che l'utente faccia parte della conversazione
+	var count int
+	err := db.c.QueryRow(
+		`SELECT COUNT(*) FROM conversation_members WHERE conversation_id = ? AND user_id = ?`,
+		conversationID, userID,
+	).Scan(&count)
+	if err != nil || count == 0 {
+		return nil, apierrors.ErrForbidden
+	}
+
+	// Recupera i messaggi
+	msgRows, err := db.c.Query(`
+		SELECT m.id, m.conversation_id, m.sender_id, u.username,
+		       m.content, m.type, m.reply_to_id, m.timestamp, m.status
+		FROM messages m
+		JOIN users u ON m.sender_id = u.id
+		WHERE m.conversation_id = ?
+		ORDER BY m.timestamp ASC
+	`, conversationID)
+	if err != nil {
+		return nil, fmt.Errorf("GetMessages query: %w", err)
+	}
+	defer msgRows.Close()
+
+	var messages []Message
+	for msgRows.Next() {
+		var msg Message
+		if err := msgRows.Scan(
+			&msg.ID, &msg.ConversationID, &msg.SenderID, &msg.SenderUsername,
+			&msg.Content, &msg.Type, &msg.ReplyToID, &msg.Timestamp, &msg.Status,
+		); err != nil {
+			return nil, fmt.Errorf("GetMessages scan: %w", err)
+		}
+		msg.Reactions = []Reaction{}
+		messages = append(messages, msg)
+	}
+	if err := msgRows.Err(); err != nil {
+		return nil, fmt.Errorf("GetMessages rows: %w", err)
+	}
+
+	// Recupera le reactions per ogni messaggio
+	for i := range messages {
+		reactionRows, err := db.c.Query(`
+			SELECT r.id, r.user_id, r.reaction, u.username
+			FROM reactions r
+			JOIN users u ON r.user_id = u.id
+			WHERE r.message_id = ?
+		`, messages[i].ID)
+		if err != nil {
+			return nil, fmt.Errorf("GetMessages reactions query: %w", err)
+		}
+		for reactionRows.Next() {
+			var reaction Reaction
+			if err := reactionRows.Scan(
+				&reaction.ID, &reaction.UserID, &reaction.Emoji, &reaction.Username,
+			); err != nil {
+				reactionRows.Close()
+				return nil, fmt.Errorf("GetMessages reaction scan: %w", err)
+			}
+			messages[i].Reactions = append(messages[i].Reactions, reaction)
+		}
+		reactionRows.Close()
+	}
+
+	return messages, nil
+}
 
 // CreateMessage crea un nuovo messaggio nel database
 func (db *appdbimpl) CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error) {
@@ -777,10 +797,10 @@ func (db *appdbimpl) AddReaction(messageID string, userID string, reaction strin
 }
 
 // RemoveReaction rimuove una reazione da un messaggio
-func (db *appdbimpl) RemoveReaction(messageID string, userID string, reactionID string) error {
+func (db *appdbimpl) RemoveReaction(messageID string, userID string, reaction string) error {
 	res, err := db.c.Exec(
-		"DELETE FROM reactions WHERE id = ? AND user_id = ? AND message_id = ?",
-		reactionID, userID, messageID,
+		"DELETE FROM reactions WHERE reaction = ? AND user_id = ? AND message_id = ?",
+		reaction, userID, messageID,
 	)
 	if err != nil {
 		return fmt.Errorf("remove reaction: %w", err)
