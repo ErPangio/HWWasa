@@ -54,14 +54,11 @@ func (rt *_router) createConversation(w http.ResponseWriter, r *http.Request, ps
 }
 
 // getMyConversations gestisce GET /conversations
-// Restituisce la lista di tutte le conversazioni dell'utente autenticato.
-func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
+type getMyConversationsResponse struct {
+	Conversations []database.Conversation `json:"conversations"`
+}
 
-	// ------------------------------------------------------------------
-	// PASSO 1: Recuperiamo le conversazioni dal database
-	// ------------------------------------------------------------------
-	// Usiamo ctx.UserID (l'identifier estratto dal Bearer token)
-	// per sapere di quale utente vogliamo le conversazioni
+func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
 	conversations, err := rt.db.GetConversations(ctx.UserID)
 	if err != nil {
 		ctx.Logger.WithError(err).Error("errore recupero conversazioni")
@@ -69,17 +66,17 @@ func (rt *_router) getMyConversations(w http.ResponseWriter, r *http.Request, ps
 		return
 	}
 
-	// ------------------------------------------------------------------
-	// PASSO 2: Rispondiamo con la lista in JSON
-	// ------------------------------------------------------------------
-	// Se l'utente non ha conversazioni, restituiamo un array vuoto []
-	// non nil, per evitare che il frontend riceva "null" invece di "[]"
 	if conversations == nil {
 		conversations = []database.Conversation{}
 	}
 
+	resp := getMyConversationsResponse{
+		Conversations: conversations,
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(conversations); err != nil {
+	w.WriteHeader(http.StatusOK)
+	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		ctx.Logger.WithError(err).Error("errore encoding risposta")
 	}
 }

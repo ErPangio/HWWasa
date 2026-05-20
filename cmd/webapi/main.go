@@ -48,17 +48,17 @@ func run() error {
 	// 3. DATABASE SQLite
 	logger.Info("inizializzazione database SQLite")
 
-	dbconn, err := sql.Open("sqlite3", cfg.DB.Filename)//apre o crea il file SQLite
+	dbconn, err := sql.Open("sqlite3", cfg.DB.Filename) //apre o crea il file SQLite
 	if err != nil {
 		logger.WithError(err).Error("errore apertura SQLite")
 		return fmt.Errorf("apertura SQLite: %w", err)
 	}
-	defer func() { //assicura la chiusura del databse quando run() termina, anche in caso di errori
+	defer func() { // assicura la chiusura del databse quando run() termina, anche in caso di errori
 		logger.Debug("chiusura database")
 		_ = dbconn.Close()
 	}()
 
-	db, err := database.New(dbconn)//inizializza il database (crea tabelle se non esistono, ecc.)
+	db, err := database.New(dbconn) // inizializza il database (crea tabelle se non esistono, ecc.)
 	if err != nil {
 		logger.WithError(err).Error("errore creazione AppDatabase")
 		return fmt.Errorf("creazione AppDatabase: %w", err)

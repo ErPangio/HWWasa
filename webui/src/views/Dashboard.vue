@@ -148,12 +148,16 @@ onMounted(async () => {
 const fetchConversations = async () => {
   isLoading.value = true
   errorMessage.value = ''
+
   try {
     const response = await api.get('/conversations')
-    conversations.value = response.data || []
+    conversations.value = Array.isArray(response.data?.conversations)
+      ? response.data.conversations
+      : []
   } catch (error) {
     console.error('Errore recupero conversazioni:', error)
     errorMessage.value = 'Impossibile caricare le conversazioni.'
+    conversations.value = []
   } finally {
     isLoading.value = false
   }
