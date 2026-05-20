@@ -386,75 +386,58 @@ func (db *appdbimpl) CreateConversation(creatorID string, recipientUsername stri
 // GetConversations restituisce tutte le conversazioni di un utente
 func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 	rows, err := db.c.Query(`
-        SELECT c.id, c.name, c.is_group, c.photo
+        SELECT 
+            c.id, 
+            c.name, 
+            c.is_group, 
+            c.photo,
+            COALESCE(MAX(m.timestamp), '') AS last_message_date
         FROM conversations c
         JOIN conversation_members cm ON c.id = cm.conversation_id
+        LEFT JOIN messages m ON m.conversation_id = c.id
         WHERE cm.user_id = ?
-        ORDER BY c.id
+        GROUP BY c.id, c.name, c.is_group, c.photo
+        ORDER BY last_message_date DESC
     `, userID)
 	if err != nil {
-		return nil, fmt.Errorf("errore recupero conversazioni: %w", err)
+		return nil, err
 	}
 	defer rows.Close()
 
 	var conversations []Conversation
 	for rows.Next() {
 		var conv Conversation
-		var photo []byte
-		if err := rows.Scan(&conv.ID, &conv.Name, &conv.IsGroup, &photo); err != nil {
-			return nil, fmt.Errorf("errore scan conversazione: %w", err)
+		var lastMessageDate string
+		if err := rows.Scan(
+			&conv.ID,
+			&conv.Name,
+			&conv.IsGroup,
+			&conv.Photo,
+			&lastMessageDate,
+		); err != nil {
+			return nil, err
 		}
-		conv.Photo = photo
-		if conv.IsGroup {
-			// Per i gruppi usa la foto del gruppo
-			if len(conv.Photo) > 0 {
-				conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(conv.Photo)
-			}
-		} else {
-			// Per le chat 1-a-1 usa la foto dell'altro membro
-			var otherPhoto []byte
-			err := db.c.QueryRow(`
-        SELECT u.photo
-        FROM users u
-        JOIN conversation_members cm ON u.id = cm.user_id
-        WHERE cm.conversation_id = ? AND cm.user_id != ?
-    `, conv.ID, userID).Scan(&otherPhoto)
-			if err == nil && len(otherPhoto) > 0 {
-				conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(otherPhoto)
-			}
-		}
+		conv.LastMessageDate = lastMessageDate
 
-		// Per le chat DIRETTE (non gruppi), il nome deve essere
-		// l'username dell'ALTRO membro, non il nostro
-		if !conv.IsGroup {
-			var otherUsername string
-			err := db.c.QueryRow(`
-                SELECT u.username
-                FROM users u
-                JOIN conversation_members cm ON u.id = cm.user_id
-                WHERE cm.conversation_id = ? AND cm.user_id != ?
-            `, conv.ID, userID).Scan(&otherUsername)
-			if err == nil {
-				conv.Name = otherUsername
-			}
-		}
-		// Recupera l'ultimo messaggio
-		var lastText, lastDate string
+		// Recupera il testo dell'ultimo messaggio
+		var lastText string
 		err := db.c.QueryRow(`
-			SELECT content, timestamp FROM messages
-			WHERE conversation_id = ?
-			ORDER BY timestamp DESC
-			LIMIT 1
-		`, conv.ID).Scan(&lastText, &lastDate)
+            SELECT content FROM messages
+            WHERE conversation_id = ?
+            ORDER BY timestamp DESC
+            LIMIT 1
+        `, conv.ID).Scan(&lastText)
 		if err == nil {
 			conv.LastMessageText = lastText
-			conv.LastMessageDate = lastDate
 		}
+
 		conversations = append(conversations, conv)
 	}
-	if conversations == nil {
-		conversations = []Conversation{}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
+
 	return conversations, nil
 }
 
