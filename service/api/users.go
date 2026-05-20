@@ -3,10 +3,12 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 
 	"github.com/ErPangio/HWWasa/service/api/reqcontext"
+	apierrors "github.com/ErPangio/HWWasa/service/apierrors"
 	"github.com/julienschmidt/httprouter"
 )
 
@@ -15,42 +17,18 @@ type setUsernameRequest struct {
 	Username string `json:"username"`
 }
 
+// SuccessResponse è una struttura generica per risposte di successo con un messaggio
+type SuccessResponse struct {
+	Message string `json:"message"`
+}
+
 // setMyUserName gestisce PUT /users/:userId
 // Permette all'utente autenticato di cambiare il proprio username.
 func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-
-	// ------------------------------------------------------------------
-	// PASSO 1: Leggiamo il parametro userId dall'URL
-	// ------------------------------------------------------------------
-	// Quando il client chiama PUT /users/mario123,
-	// ps.ByName("userId") restituisce "mario123"
 	userID := ctx.UserID
 
-	// ------------------------------------------------------------------
-	// PASSO 2: Controlliamo che l'utente stia modificando se stesso
-	// ------------------------------------------------------------------
-	// Un utente può cambiare SOLO il proprio username,
-	// non quello di un altro utente.
-	// ctx.UserID è l'identifier estratto dal Bearer token.
-	if userID != ctx.UserID {
-		// L'utente sta cercando di modificare un altro utente → 403 Forbidden
-		w.WriteHeader(http.StatusForbidden)
-		return
-	}
-
-	// ------------------------------------------------------------------
-	// PASSO 3: Leggiamo il body della richiesta
-	// ------------------------------------------------------------------
 	var req setUsernameRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		return
-	}
-
-	// ------------------------------------------------------------------
-	// PASSO 4: Validiamo il nuovo username
-	// ------------------------------------------------------------------
-	if req.Username == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -60,29 +38,32 @@ func (rt *_router) setMyUserName(w http.ResponseWriter, r *http.Request, ps http
 		return
 	}
 
-	// ------------------------------------------------------------------
-	// PASSO 5: Aggiorniamo il database
-	// ------------------------------------------------------------------
 	if err := rt.db.UpdateUsername(userID, req.Username); err != nil {
-		ctx.Logger.WithError(err).Error("errore aggiornamento username")
-		w.WriteHeader(http.StatusInternalServerError)
-		return
+		switch {
+		case errors.Is(err, apierrors.ErrUsernameAlreadyUsed):
+			w.WriteHeader(http.StatusConflict)
+			return
+		case errors.Is(err, apierrors.ErrUserNotFound):
+			w.WriteHeader(http.StatusNotFound)
+			return
+		default:
+			ctx.Logger.WithError(err).Error("update username failed")
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 	}
 
-	// ------------------------------------------------------------------
-	// PASSO 6: Rispondiamo con il nuovo utente aggiornato
-	// ------------------------------------------------------------------
 	user, err := rt.db.GetUser(userID)
 	if err != nil {
-		ctx.Logger.WithError(err).Error("errore recupero utente aggiornato")
+		ctx.Logger.WithError(err).Error("get updated user failed")
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusNoContent)
+	w.WriteHeader(http.StatusOK)
 	if err := json.NewEncoder(w).Encode(user); err != nil {
-		ctx.Logger.WithError(err).Error("errore encoding risposta")
+		ctx.Logger.WithError(err).Error("encode response failed")
 	}
 }
 

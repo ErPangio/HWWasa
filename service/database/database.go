@@ -262,15 +262,54 @@ func (db *appdbimpl) CreateOrLoginUser(username string) (User, error) {
 	return User{ID: newID, Username: username}, nil
 }
 
+// verifdica se un username è già preso da un altro utente (escluso l'utente stesso)
+func (db *appdbimpl) IsUsernameTakenByOtherUser(userID string, username string) (bool, error) {
+	var exists int
+
+	err := db.c.QueryRow(
+		`SELECT 1
+		 FROM users
+		 WHERE username = ? AND id <> ?
+		 LIMIT 1`,
+		username, userID,
+	).Scan(&exists)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("errore controllo username esistente: %w", err)
+	}
+
+	return true, nil
+}
+
 // UpdateUsername aggiorna il nome utente
 func (db *appdbimpl) UpdateUsername(userID string, newUsername string) error {
-	_, err := db.c.Exec(
+	taken, err := db.IsUsernameTakenByOtherUser(userID, newUsername)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return apierrors.ErrUsernameAlreadyUsed
+	}
+
+	res, err := db.c.Exec(
 		"UPDATE users SET username = ? WHERE id = ?",
 		newUsername, userID,
 	)
 	if err != nil {
 		return fmt.Errorf("errore aggiornamento username: %w", err)
 	}
+
+	rows, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("errore verifica update username: %w", err)
+	}
+	if rows == 0 {
+		return apierrors.ErrUserNotFound
+	}
+
 	return nil
 }
 

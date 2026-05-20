@@ -111,7 +111,7 @@ const changeUsername = async () => {
   isLoadingUsername.value = true
   usernameMsg.value = ''
   try {
-    await api.put(`/users/${authStore.identifier}`, {
+    await api.put(`/users/settings/username`, {
       username: newUsername.value
     })
     // Aggiorna lo store con il nuovo username

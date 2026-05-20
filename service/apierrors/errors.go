@@ -8,4 +8,6 @@ var (
 	ErrForbidden            = errors.New("forbidden")
 	ErrMessageNotFound      = errors.New("message not found")
 	ErrConversationMismatch = errors.New("conversation mismatch")
+	ErrUsernameAlreadyUsed  = errors.New("username already in use")
+	ErrUserNotFound         = errors.New("user not found")
 )
