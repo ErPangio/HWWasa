@@ -386,19 +386,29 @@ func (db *appdbimpl) CreateConversation(creatorID string, recipientUsername stri
 // GetConversations restituisce tutte le conversazioni di un utente
 func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 	rows, err := db.c.Query(`
-        SELECT 
-            c.id, 
-            c.name, 
-            c.is_group, 
-            c.photo,
-            COALESCE(MAX(m.timestamp), '') AS last_message_date
-        FROM conversations c
-        JOIN conversation_members cm ON c.id = cm.conversation_id
-        LEFT JOIN messages m ON m.conversation_id = c.id
-        WHERE cm.user_id = ?
-        GROUP BY c.id, c.name, c.is_group, c.photo
-        ORDER BY last_message_date DESC
-    `, userID)
+		SELECT 
+			c.id, 
+			c.name, 
+			c.is_group, 
+			CASE 
+				WHEN c.is_group = 1 THEN c.photo
+				ELSE (
+					SELECT u.photo 
+					FROM users u
+					JOIN conversation_members cm2 ON u.id = cm2.user_id
+					WHERE cm2.conversation_id = c.id
+					AND u.id != ?
+					LIMIT 1
+				)
+			END AS resolved_photo,
+			COALESCE(MAX(m.timestamp), '') AS last_message_date
+		FROM conversations c
+		JOIN conversation_members cm ON c.id = cm.conversation_id
+		LEFT JOIN messages m ON m.conversation_id = c.id
+		WHERE cm.user_id = ?
+		GROUP BY c.id, c.name, c.is_group, c.photo
+		ORDER BY last_message_date DESC
+	`, userID, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -418,6 +428,10 @@ func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 			return nil, err
 		}
 		conv.LastMessageDate = lastMessageDate
+		// Questo c'è in GetConversation (singola) — ma NON in GetConversations (lista)
+		if len(conv.Photo) > 0 {
+			conv.PhotoBase64 = "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(conv.Photo)
+		}
 
 		// Recupera il testo dell'ultimo messaggio
 		var lastText string
