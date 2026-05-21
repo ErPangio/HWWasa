@@ -86,8 +86,6 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 // deleteMessage gestisce DELETE /conversations/:conversationId/messages/:messageId
 // Cancella un messaggio. Solo il mittente può cancellare il proprio messaggio.
 func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-
-	// Leggiamo i parametri dall'URL
 	conversationID := ps.ByName("conversationId")
 	messageID := ps.ByName("messageId")
 
@@ -96,15 +94,23 @@ func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps http
 		return
 	}
 
-	// Cancelliamo il messaggio dal database
-	// Il database verificherà che ctx.UserID sia il mittente del messaggio
-	if err := rt.db.DeleteMessage(messageID, ctx.UserID); err != nil {
+	err := rt.db.DeleteMessage(conversationID, messageID, ctx.UserID)
+	if err != nil {
 		ctx.Logger.WithError(err).Error("errore cancellazione messaggio")
-		w.WriteHeader(http.StatusForbidden)
+
+		switch {
+		case errors.Is(err, apierrors.ErrForbidden):
+			w.WriteHeader(http.StatusForbidden)
+		case errors.Is(err, apierrors.ErrMessageNotFound):
+			w.WriteHeader(http.StatusNotFound)
+		case errors.Is(err, apierrors.ErrConversationMismatch):
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			w.WriteHeader(http.StatusInternalServerError)
+		}
 		return
 	}
 
-	// 204 No Content → cancellazione riuscita, niente da restituire
 	w.WriteHeader(http.StatusNoContent)
 }
 

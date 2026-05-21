@@ -34,7 +34,7 @@ type AppDatabase interface {
 
 	// Messaggi
 	CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error)
-	DeleteMessage(messageID string, userID string) error
+	DeleteMessage(conversationID string, messageID string, userID string) error
 	EditMessage(conversationID string, messageID string, userID string, content string) (Message, error)
 	ForwardMessage(messageID string, targetConversationID string, senderID string) (Message, error)
 	UpdateMessageStatus(messageID string, userID string, status string) error
@@ -182,9 +182,10 @@ func createTables(db *sql.DB) error {
 			type            TEXT NOT NULL DEFAULT 'text',
 			reply_to_id     TEXT,
 			timestamp       TEXT NOT NULL,
-			status TEXT NOT NULL DEFAULT 'sent',
-			FOREIGN KEY (conversation_id) REFERENCES conversations(id),
-			FOREIGN KEY (sender_id) REFERENCES users(id)
+			status          TEXT NOT NULL DEFAULT 'sent',
+			FOREIGN KEY (conversation_id) REFERENCES conversations(id) ON DELETE CASCADE,
+			FOREIGN KEY (sender_id) REFERENCES users(id),
+			FOREIGN KEY (reply_to_id) REFERENCES messages(id) ON DELETE SET NULL
 		);
 	`)
 	if err != nil {
@@ -198,7 +199,7 @@ func createTables(db *sql.DB) error {
 			message_id TEXT NOT NULL,
 			user_id    TEXT NOT NULL,
 			reaction   TEXT NOT NULL,
-			FOREIGN KEY (message_id) REFERENCES messages(id),
+			FOREIGN KEY (message_id) REFERENCES messages(id) ON DELETE CASCADE,
 			FOREIGN KEY (user_id) REFERENCES users(id)
 		);
 	`)
@@ -667,19 +668,46 @@ func (db *appdbimpl) CreateMessage(conversationID string, senderID string, conte
 }
 
 // DeleteMessage cancella un messaggio (solo se l'utente è il mittente)
-func (db *appdbimpl) DeleteMessage(messageID string, userID string) error {
-	result, err := db.c.Exec(
-		"DELETE FROM messages WHERE id = ? AND sender_id = ?",
-		messageID, userID,
-	)
+func (db *appdbimpl) DeleteMessage(conversationID string, messageID string, userID string) error {
+	var dbConversationID string
+	var senderID string
+
+	err := db.c.QueryRow(`
+		SELECT conversation_id, sender_id
+		FROM messages
+		WHERE id = ?
+	`, messageID).Scan(&dbConversationID, &senderID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return apierrors.ErrMessageNotFound
+		}
+		return fmt.Errorf("errore lookup messaggio: %w", err)
+	}
+
+	if dbConversationID != conversationID {
+		return apierrors.ErrConversationMismatch
+	}
+
+	if senderID != userID {
+		return apierrors.ErrForbidden
+	}
+
+	result, err := db.c.Exec(`
+		DELETE FROM messages
+		WHERE id = ?
+	`, messageID)
 	if err != nil {
 		return fmt.Errorf("errore cancellazione messaggio: %w", err)
 	}
 
-	rows, _ := result.RowsAffected()
-	if rows == 0 {
-		return fmt.Errorf("messaggio non trovato o non sei il mittente")
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("errore rows affected delete message: %w", err)
 	}
+	if rows == 0 {
+		return apierrors.ErrMessageNotFound
+	}
+
 	return nil
 }
 

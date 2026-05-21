@@ -333,8 +333,6 @@ paths:
                   summary: Success
                   value:
                     message: Username updated
-        '204':
-          description: Username updated successfully (No Content)
         '400':
           description: Invalid username supplied
           content:
