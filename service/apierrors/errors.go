@@ -10,4 +10,5 @@ var (
 	ErrConversationMismatch = errors.New("conversation mismatch")
 	ErrUsernameAlreadyUsed  = errors.New("username already in use")
 	ErrUserNotFound         = errors.New("user not found")
+	ErrConversationNotFound = errors.New("conversation not found")
 )

@@ -644,10 +644,52 @@ func (db *appdbimpl) GetMessages(conversationID string, userID string) ([]Messag
 
 // CreateMessage crea un nuovo messaggio nel database
 func (db *appdbimpl) CreateMessage(conversationID string, senderID string, content string, msgType string, replyToID *string) (Message, error) {
+	var conversationExists int
+	err := db.c.QueryRow(`
+		SELECT 1
+		FROM conversations
+		WHERE id = ?
+		LIMIT 1
+	`, conversationID).Scan(&conversationExists)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Message{}, apierrors.ErrConversationNotFound
+		}
+		return Message{}, fmt.Errorf("check conversation exists: %w", err)
+	}
+
+	isMember, err := db.isConversationMember(conversationID, senderID)
+	if err != nil {
+		return Message{}, fmt.Errorf("check sender membership: %w", err)
+	}
+	if !isMember {
+		return Message{}, apierrors.ErrForbidden
+	}
+
+	if replyToID != nil && *replyToID != "" {
+		var replyConversationID string
+		err = db.c.QueryRow(`
+			SELECT conversation_id
+			FROM messages
+			WHERE id = ?
+			LIMIT 1
+		`, *replyToID).Scan(&replyConversationID)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return Message{}, apierrors.ErrMessageNotFound
+			}
+			return Message{}, fmt.Errorf("check reply target: %w", err)
+		}
+
+		if replyConversationID != conversationID {
+			return Message{}, apierrors.ErrConversationMismatch
+		}
+	}
+
 	id := generateUUID()
 	timestamp := time.Now().UTC().Format(time.RFC3339)
 
-	_, err := db.c.Exec(`
+	_, err = db.c.Exec(`
 		INSERT INTO messages (id, conversation_id, sender_id, content, type, reply_to_id, timestamp)
 		VALUES (?, ?, ?, ?, ?, ?, ?)
 	`, id, conversationID, senderID, content, msgType, replyToID, timestamp)
@@ -819,14 +861,71 @@ func (db *appdbimpl) EditMessage(conversationID string, messageID string, userID
 // ForwardMessage inoltra un messaggio in un'altra conversazione
 func (db *appdbimpl) ForwardMessage(messageID string, targetConversationID string, senderID string) (Message, error) {
 	var original Message
-	err := db.c.QueryRow(
-		"SELECT content, type FROM messages WHERE id = ?",
-		messageID,
-	).Scan(&original.Content, &original.Type)
+
+	err := db.c.QueryRow(`
+		SELECT conversation_id, content, type
+		FROM messages
+		WHERE id = ?
+		LIMIT 1
+	`, messageID).Scan(&original.ConversationID, &original.Content, &original.Type)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return Message{}, apierrors.ErrMessageNotFound
+		}
 		return Message{}, fmt.Errorf("messaggio originale non trovato: %w", err)
 	}
+
+	sourceMember, err := db.isConversationMember(original.ConversationID, senderID)
+	if err != nil {
+		return Message{}, fmt.Errorf("check source membership: %w", err)
+	}
+	if !sourceMember {
+		return Message{}, apierrors.ErrForbidden
+	}
+
+	targetMember, err := db.isConversationMember(targetConversationID, senderID)
+	if err != nil {
+		return Message{}, fmt.Errorf("check target membership: %w", err)
+	}
+	if !targetMember {
+		var conversationExists int
+		err = db.c.QueryRow(`
+			SELECT 1
+			FROM conversations
+			WHERE id = ?
+			LIMIT 1
+		`, targetConversationID).Scan(&conversationExists)
+		if err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return Message{}, apierrors.ErrConversationNotFound
+			}
+			return Message{}, fmt.Errorf("check target conversation exists: %w", err)
+		}
+		return Message{}, apierrors.ErrForbidden
+	}
+
 	return db.CreateMessage(targetConversationID, senderID, original.Content, original.Type, nil)
+}
+
+// verifica se un utente è membro di una conversazione (usato internamente per autorizzazioni)
+func (db *appdbimpl) isConversationMember(conversationID string, userID string) (bool, error) {
+	var exists int
+
+	err := db.c.QueryRow(`
+		SELECT 1
+		FROM conversation_members
+		WHERE conversation_id = ? AND user_id = ?
+		LIMIT 1
+	`, conversationID, userID).Scan(&exists)
+
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, fmt.Errorf("check conversation membership: %w", err)
+	}
+
+	return true, nil
 }
 
 // AddReaction aggiunge una reazione a un messaggio

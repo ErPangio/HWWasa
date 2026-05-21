@@ -22,19 +22,12 @@ type sendMessageRequest struct {
 // sendMessage gestisce POST /conversations/:conversationId/messages
 // Invia un nuovo messaggio in una conversazione.
 func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-
-	// ------------------------------------------------------------------
-	// PASSO 1: Leggiamo i parametri dall'URL
-	// ------------------------------------------------------------------
 	conversationID := ps.ByName("conversationId")
 	if conversationID == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
-	// ------------------------------------------------------------------
-	// PASSO 2: Leggiamo il body della richiesta
-	// ------------------------------------------------------------------
 	var req sendMessageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		ctx.Logger.WithError(err).Error("errore lettura body")
@@ -42,42 +35,42 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 		return
 	}
 
-	// ------------------------------------------------------------------
-	// PASSO 3: Validiamo i dati
-	// ------------------------------------------------------------------
-	// Il tipo deve essere "text" o "photo"
 	if req.Type != "text" && req.Type != "photo" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
-	// Il contenuto non può essere vuoto
 	if req.Content == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
-	// ------------------------------------------------------------------
-	// PASSO 4: Salviamo il messaggio nel database
-	// ------------------------------------------------------------------
 	message, err := rt.db.CreateMessage(
 		conversationID,
-		ctx.UserID, // il mittente è l'utente autenticato
+		ctx.UserID,
 		req.Content,
 		req.Type,
 		req.ReplyToID,
 	)
 	if err != nil {
-		ctx.Logger.WithError(err).Error("errore creazione messaggio")
-		w.WriteHeader(http.StatusInternalServerError)
+		switch {
+		case errors.Is(err, apierrors.ErrConversationNotFound):
+			w.WriteHeader(http.StatusNotFound)
+		case errors.Is(err, apierrors.ErrForbidden):
+			w.WriteHeader(http.StatusForbidden)
+		case errors.Is(err, apierrors.ErrMessageNotFound):
+			w.WriteHeader(http.StatusBadRequest) // se replyToID punta a un messaggio inesistente
+		case errors.Is(err, apierrors.ErrConversationMismatch):
+			w.WriteHeader(http.StatusBadRequest) // replyTo di un'altra conversazione
+		default:
+			ctx.Logger.WithError(err).Error("errore creazione messaggio")
+			w.WriteHeader(http.StatusInternalServerError)
+		}
 		return
 	}
 
-	// ------------------------------------------------------------------
-	// PASSO 5: Rispondiamo con il messaggio creato
-	// ------------------------------------------------------------------
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusCreated) // 201 Created
+	w.WriteHeader(http.StatusCreated)
 	if err := json.NewEncoder(w).Encode(message); err != nil {
 		ctx.Logger.WithError(err).Error("errore encoding risposta")
 	}
@@ -117,15 +110,12 @@ func (rt *_router) deleteMessage(w http.ResponseWriter, r *http.Request, ps http
 // forwardMessage gestisce POST /conversations/:conversationId/messages/:messageId/forward
 // Inoltra un messaggio esistente in un'altra conversazione.
 func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps httprouter.Params, ctx reqcontext.RequestContext) {
-
-	// Leggiamo i parametri dall'URL
 	messageID := ps.ByName("messageId")
 	if messageID == "" {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 
-	// Il body contiene l'ID della conversazione di destinazione
 	var req struct {
 		TargetConversationID string `json:"targetConversationId"`
 	}
@@ -140,15 +130,22 @@ func (rt *_router) forwardMessage(w http.ResponseWriter, r *http.Request, ps htt
 		return
 	}
 
-	// Inoltriamo il messaggio nella conversazione di destinazione
 	message, err := rt.db.ForwardMessage(messageID, req.TargetConversationID, ctx.UserID)
 	if err != nil {
-		ctx.Logger.WithError(err).Error("errore inoltro messaggio")
-		w.WriteHeader(http.StatusInternalServerError)
+		switch {
+		case errors.Is(err, apierrors.ErrMessageNotFound):
+			w.WriteHeader(http.StatusNotFound)
+		case errors.Is(err, apierrors.ErrConversationNotFound):
+			w.WriteHeader(http.StatusNotFound)
+		case errors.Is(err, apierrors.ErrForbidden):
+			w.WriteHeader(http.StatusForbidden)
+		default:
+			ctx.Logger.WithError(err).Error("errore inoltro messaggio")
+			w.WriteHeader(http.StatusInternalServerError)
+		}
 		return
 	}
 
-	// Rispondiamo con il nuovo messaggio inoltrato
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 	if err := json.NewEncoder(w).Encode(message); err != nil {
