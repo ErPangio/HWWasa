@@ -1,9 +1,9 @@
 <!-- src/views/Thread.vue -->
 <template>
-  <div class="container mt-4 d-flex flex-column" style="height: 85vh;">
+  <div class="container mt-4 d-flex flex-column" style="height: 85vh; min-height: 0;">
 
     <!-- HEADER -->
-    <div class="d-flex align-items-center mb-3 pb-3 border-bottom">
+    <div class="d-flex align-items-center mb-3 pb-3 border-bottom" >
       <button class="btn btn-outline-secondary me-3" @click="goBack">← Indietro</button>
       <!-- Avatar conversazione -->
       <div
@@ -21,11 +21,16 @@
       <button v-if="isGroup" class="btn btn-outline-info btn-sm" @click="showGroupInfo = true">ℹ️ Info Gruppo</button>
     </div>
 
-    <LoadingSpinner v-if="isLoading" />
+    <LoadingSpinner :loading="isLoading" />
     <ErrorMsg v-if="errorMessage" :msg="errorMessage" />
 
     <!-- AREA MESSAGGI -->
-    <div class="flex-grow-1 overflow-auto mb-3 p-3 bg-light rounded border" id="messages-container">
+    <div
+      v-if="!isLoading && !errorMessage"
+      ref="messagesContainer"
+      class="flex-grow-1 overflow-auto mb-3 p-3 bg-light rounded border"
+      style="min-height: 0;"
+    >
       <div v-if="messages.length === 0 && !isLoading" class="text-center text-muted mt-5">
         Nessun messaggio. Scrivi tu il primo!
       </div>
@@ -286,7 +291,8 @@
           class="btn btn-primary"
           :disabled="isSending || (!newMessage && !selectedPhotoPreview)"
         >
-          {{ isSending ? '...' : 'Invia' }}
+          <span v-if="!isSending">Invia</span>
+          <LoadingSpinner :loading="isSending" />
         </button>
       </div>
     </form>
@@ -391,6 +397,7 @@ import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -409,6 +416,8 @@ const replyingTo = ref(null)
 const photoInput = ref(null)
 const selectedPhoto = ref(null)
 const selectedPhotoPreview = ref('')
+const messagesContainer = ref(null)
+const wasNearBottom = ref(true)
 
 const activeReactionMsgId = ref(null)
 const activeMenuMsgId = ref(null)
@@ -440,16 +449,19 @@ const newMemberUsername = ref('')
 
 let pollingInterval = null
   onMounted(async () => {
-  await fetchThread(true)
-    pollingInterval = setInterval(() => fetchThread(false), 3000)
+  await fetchThread(true, false)
+  await scrollToBottom()
+  pollingInterval = setInterval(() => fetchThread(false, false), 3000)
 })
   onUnmounted(() => {
             clearInterval(pollingInterval)
 })    
 
-const fetchThread = async (shouldScroll = false) => {
-  isLoading.value = true
+const fetchThread = async (showSpinner = true, forceScrollBottom = false) => {
+  if (showSpinner) isLoading.value = true
   errorMessage.value = ''
+
+  wasNearBottom.value = isNearBottom()
 
   try {
     const response = await api.get(`/conversations/${conversationId}`)
@@ -463,9 +475,6 @@ const fetchThread = async (shouldScroll = false) => {
       conversationPhoto.value = other?.photo || null
     }
 
-    console.log('THREAD isGroup:', response.data.isGroup)
-    console.log('THREAD photo:', response.data.photo)
-    console.log('THREAD conversationPhoto.value:', conversationPhoto.value)
     messages.value = response.data.messages || []
 
     const unreadIncomingMessages = messages.value.filter(msg =>
@@ -502,8 +511,8 @@ const fetchThread = async (shouldScroll = false) => {
     isGroup.value = response.data.isGroup || false
     groupMembers.value = response.data.members || []
 
-    if (shouldScroll) {
-      scrollToBottom()
+    if (forceScrollBottom || wasNearBottom.value) {
+      await scrollToBottom()
     }
   } catch (error) {
     if (error.response && error.response.status === 404) {
@@ -513,7 +522,7 @@ const fetchThread = async (shouldScroll = false) => {
       errorMessage.value = 'Impossibile caricare i messaggi.'
     }
   } finally {
-    isLoading.value = false
+    if (showSpinner) isLoading.value = false
   }
 }
 
@@ -564,7 +573,10 @@ const sendMessage = async () => {
 
     newMessage.value = ''
     replyingTo.value = null
-    await fetchThread(true)
+    await fetchThread(false, false)
+    await nextTick()
+    await scrollToBottom()
+    
   } catch (error) {
     console.error('SEND ERROR full:', error)
     console.error('SEND ERROR status:', error?.response?.status)
@@ -712,8 +724,10 @@ const formatDate = (isoString) => {
 
 const scrollToBottom = async () => {
   await nextTick()
-  const container = document.getElementById('messages-container')
-  if (container) container.scrollTop = container.scrollHeight
+  const container = messagesContainer.value
+  if (container) {
+    container.scrollTop = container.scrollHeight
+  }
 }
 
 const addMember = async () => {
@@ -782,6 +796,15 @@ const updateGroupPhoto = async () => {
     alert('Errore aggiornamento foto gruppo.')
   }
 }
+
+const isNearBottom = () => {
+  const container = messagesContainer.value
+  if (!container) return true
+
+  const threshold = 80
+  return container.scrollTop + container.clientHeight >= container.scrollHeight - threshold
+}
+
 </script>
 
 <style scoped>

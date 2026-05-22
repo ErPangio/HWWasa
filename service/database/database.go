@@ -504,8 +504,11 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 		SELECT COUNT(*) FROM conversation_members
 		WHERE conversation_id = ? AND user_id = ?
 	`, conversationID, userID).Scan(&count)
-	if err != nil || count == 0 {
-		return Conversation{}, fmt.Errorf("conversazione non trovata o accesso negato")
+	if err != nil {
+		return Conversation{}, fmt.Errorf("check conversation membership: %w", err)
+	}
+	if count == 0 {
+		return Conversation{}, apierrors.ErrForbidden
 	}
 
 	// Recuperiamo i dati della conversazione
@@ -887,6 +890,8 @@ func (db *appdbimpl) ForwardMessage(messageID string, targetConversationID strin
 	if err != nil {
 		return Message{}, fmt.Errorf("check target membership: %w", err)
 	}
+
+	// ! Se l'utente non è membro della conversazione di destinazione, dobbiamo verificare che la conversazione esista prima di restituire un errore di autorizzazione.
 	if !targetMember {
 		var conversationExists int
 		err = db.c.QueryRow(`

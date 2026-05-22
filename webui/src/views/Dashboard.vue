@@ -22,7 +22,7 @@
       </div>
     </div>
 
-    <LoadingSpinner v-if="isLoading" />
+    <LoadingSpinner :loading="isLoading" />
     <ErrorMsg v-if="errorMessage" :msg="errorMessage" />
 
     <div v-if="!isLoading && !errorMessage" class="list-group">
@@ -127,6 +127,7 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import api from '../services/api'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()

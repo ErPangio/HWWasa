@@ -37,7 +37,7 @@
                 <button type="submit" class="btn btn-primary" :disabled="isLoading">
                   <!-- Mostriamo il LoadingSpinner se sta caricando, altrimenti il testo -->
                   <span v-if="!isLoading">Accedi</span>
-                  <LoadingSpinner v-else />
+                  <LoadingSpinner :loading="isLoading" />
                 </button>
               </div>
             </form>
@@ -54,6 +54,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import LoadingSpinner from '@/components/LoadingSpinner.vue'
 
 // Inizializziamo router e store
 const router = useRouter()

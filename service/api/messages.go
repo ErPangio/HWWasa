@@ -54,14 +54,14 @@ func (rt *_router) sendMessage(w http.ResponseWriter, r *http.Request, ps httpro
 	)
 	if err != nil {
 		switch {
-		case errors.Is(err, apierrors.ErrConversationNotFound):
-			w.WriteHeader(http.StatusNotFound)
 		case errors.Is(err, apierrors.ErrForbidden):
 			w.WriteHeader(http.StatusForbidden)
+		case errors.Is(err, apierrors.ErrConversationNotFound):
+			w.WriteHeader(http.StatusNotFound)
 		case errors.Is(err, apierrors.ErrMessageNotFound):
-			w.WriteHeader(http.StatusBadRequest) // se replyToID punta a un messaggio inesistente
+			w.WriteHeader(http.StatusBadRequest)
 		case errors.Is(err, apierrors.ErrConversationMismatch):
-			w.WriteHeader(http.StatusBadRequest) // replyTo di un'altra conversazione
+			w.WriteHeader(http.StatusBadRequest)
 		default:
 			ctx.Logger.WithError(err).Error("errore creazione messaggio")
 			w.WriteHeader(http.StatusInternalServerError)

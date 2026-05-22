@@ -1,18 +1,45 @@
+<template>
+  <div v-if="loading" class="loading-spinner" aria-live="polite" aria-busy="true">
+    <div class="spinner"></div>
+  </div>
+</template>
+
 <script>
 export default {
-	props: ["loading"]
+  name: 'LoadingSpinner',
+  props: {
+    loading: {
+      type: Boolean,
+      default: false,
+    },
+  },
 }
 </script>
 
-<template>
-	<div v-if="loading">
-		<div style="text-align: center">
-			<div class="spinner-border" role="status">
-				<span class="visually-hidden">Loading...</span>
-			</div>
-		</div>
-	</div>
-	<div v-if="!loading"><slot /></div>
-</template>
+<style scoped>
+.loading-spinner {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
 
-<style></style>
+.spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid #d1d5db;
+  border-top: 3px solid #2563eb;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+</style>
