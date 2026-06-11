@@ -1,115 +1,84 @@
-# Fantastic coffee (decaffeinated)
+# README rapido progetto WASAText
 
-This repository contains the basic structure for [Web and Software Architecture](http://gamificationlab.uniroma1.it/en/wasa/) homework project.
-It has been described in class.
+Repository full-stack con backend **Go** e frontend **Vue/Vite** separati. La struttura tipica del progetto richiede di eseguire i comandi Go solo nelle cartelle backend e i comandi Yarn nella cartella `webui/`, dove risiede il frontend e il relativo workspace/package manager.[file:4][web:52]
 
-"Fantastic coffee (decaffeinated)" is a simplified version for the WASA course, not suitable for a production environment.
-The full version can be found in the "Fantastic Coffee" repository.
+## Struttura essenziale
 
-## Project structure
+- `service/`, `cmd/`, `api/`, `internal/` o cartelle equivalenti: codice backend Go, da lintare con `golangci-lint` limitando i package reali del backend.[file:4]
+- `webui/`: frontend Vue con `package.json`, `yarn.lock` e configurazione Yarn Berry; i comandi frontend vanno lanciati qui dentro.[web:57][web:52]
+- `webui/public/`: asset statici; eventuali file vendor come Bootstrap copiati qui non dovrebbero essere inclusi nel lint del codice sorgente applicativo.[web:69][web:75]
+- `openapi.yaml` o file equivalente: documentazione API OpenAPI/Swagger da validare con un linter dedicato, non con ESLint.[file:1][web:79]
 
-* `cmd/` contains all executables; Go programs here should only do "executable-stuff", like reading options from the CLI/env, etc.
-	* `cmd/healthcheck` is an example of a daemon for checking the health of servers daemons; useful when the hypervisor is not providing HTTP readiness/liveness probes (e.g., Docker engine)
-	* `cmd/webapi` contains an example of a web API server daemon
-* `demo/` contains a demo config file
-* `doc/` contains the documentation (usually, for APIs, this means an OpenAPI file)
-* `service/` has all packages for implementing project-specific functionalities
-	* `service/api` contains an example of an API server
-	* `service/globaltime` contains a wrapper package for `time.Time` (useful in unit testing)
-* `vendor/` is managed by Go, and contains a copy of all dependencies
-* `webui/` is an example of a web frontend in Vue.js; it includes:
-	* Bootstrap JavaScript framework
-	* a customized version of "Bootstrap dashboard" template
-	* feather icons as SVG
-	* Go code for release embedding
+## Comandi utili backend
 
-Other project files include:
-* `open-node.sh` starts a new (temporary) container using `node:20` image for safe and secure web frontend development (you don't want to use `node` in your system, do you?).
-
-## Go vendoring
-
-This project uses [Go Vendoring](https://go.dev/ref/mod#vendoring). You must use `go mod vendor` after changing some dependency (`go get` or `go mod tidy`) and add all files under `vendor/` directory in your commit.
-
-For more information about vendoring:
-
-* https://go.dev/ref/mod#vendoring
-* https://www.ardanlabs.com/blog/2020/04/modules-06-vendoring.html
-
-## Node/YARN vendoring
-
-This repository uses `yarn` and a vendoring technique that exploits the ["Offline mirror"](https://yarnpkg.com/features/caching). As for the Go vendoring, the dependencies are inside the repository.
-
-You should commit the files inside the `.yarn` directory.
-
-## How to set up a new project from this template
-
-You need to:
-
-* Change the Go module path to your module path in `go.mod`, `go.sum`, and in `*.go` files around the project
-* Rewrite the API documentation `doc/api.yaml`
-* If no web frontend is expected, remove `webui` and `cmd/webapi/register-webui.go`
-* Update top/package comment inside `cmd/webapi/main.go` to reflect the actual project usage, goal, and general info
-* Update the code in `run()` function (`cmd/webapi/main.go`) to connect to databases or external resources
-* Write API code inside `service/api`, and create any further package inside `service/` (or subdirectories)
-
-## How to build
-
-If you're not using the WebUI, or if you don't want to embed the WebUI into the final executable, then:
-
-```shell
-go build ./cmd/webapi/
+```bash
+golangci-lint run ./service/...
 ```
 
-If you're using the WebUI and you want to embed it into the final executable:
+- Usa questo approccio per evitare che `golangci-lint` analizzi directory non pertinenti come `webui/node_modules`, che possono contenere codice estraneo al backend Go.[web:12][web:15]
 
-```shell
-./open-node.sh
-# (here you're inside the container)
-yarn run build-embed
-exit
-# (outside the container)
-go build -tags webui ./cmd/webapi/
+## Comandi utili frontend
+
+```bash
+cd webui
+yarn install
+yarn lint
+yarn lint --fix
 ```
 
-## How to run (in development mode)
+- `yarn install` sincronizza dipendenze, lockfile e workspace del progetto.[web:33][page:1]
+- `yarn add <pacchetto>` aggiunge una dipendenza al `package.json` del workspace corrente e aggiorna anche il lockfile condiviso.[web:57][web:52]
 
-You can launch the backend only using:
+Esempio per Bootstrap/Popper:
 
-```shell
-go run ./cmd/webapi/
+```bash
+cd webui
+yarn add @popperjs/core
 ```
 
-If you want to launch the WebUI, open a new tab and launch:
+Bootstrap richiede `@popperjs/core` come peer dependency in vari setup Yarn, quindi può essere necessario aggiungerlo esplicitamente.[web:40][web:46]
 
-```shell
-./open-node.sh
-# (here you're inside the container)
-yarn run dev
+## Lint documentazione API
+
+Per validare la specifica OpenAPI da terminale:
+
+```bash
+npx @stoplight/spectral-cli lint openapi.yaml
 ```
 
-## How to build for production / homework delivery
+oppure:
 
-```shell
-./open-node.sh
-# (here you're inside the container)
-yarn run build-prod
+```bash
+npx @redocly/cli@latest lint openapi.yaml
 ```
 
-For "Web and Software Architecture" students: before committing and pushing your work for grading, please read the section below named "My build works when I use `yarn run dev`, however there is a Javascript crash in production/grading"
+Per WASAText la documentazione API deve restare coerente con i requisiti richiesti e con formato OpenAPI 3.0.[file:1][file:4]
 
-## Known issues
+## Aggiornare `.gitignore`
 
-### My build works when I use `yarn run dev`, however there is a Javascript crash in production/grading
+Aggiungi regole per evitare di versionare dipendenze, build locali e file temporanei. In un progetto Go + Vue/Yarn Berry, è opportuno ignorare almeno `node_modules`, eventuali build output frontend e file di ambiente locale; inoltre conviene evitare di lintare file vendor statici dentro `public/` anche se restano nel repo.[web:69][web:75][web:52]
 
-Some errors in the code are somehow not shown in `vite` development mode. To preview the code that will be used in production/grading settings, use the following commands:
+Esempio minimo:
 
-```shell
-./open-node.sh
-# (here you're inside the container)
-yarn run build-prod
-yarn run preview
+```gitignore
+# Frontend
+webui/node_modules/
+webui/dist/
+webui/.env
+webui/.env.*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Go
+coverage.out
+*.test
 ```
 
-## License
+Se usi Yarn Berry, **non ignorare automaticamente** `.yarn/` in blocco senza controllare il contenuto: alcune sottocartelle possono dover restare versionate a seconda della configurazione del progetto Yarn.[web:52][page:1]
 
-See [LICENSE](LICENSE).
+## Nota operativa
+
+Se ESLint segnala errori su file come `webui/public/bootstrap/js/bootstrap.bundle.js`, la soluzione preferibile è escludere i file vendor dal lint invece di trattarli come sorgente applicativo.[web:69][web:75][web:64]
