@@ -7,3 +7,4 @@ webapi.exe
 *.db
 *.sqlite
 *.sqlite3
+*.tar.gz
