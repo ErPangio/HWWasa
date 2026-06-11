@@ -10,6 +10,7 @@
 		"lint": "node node_modules/eslint/bin/eslint.js ."
 	},
 	"dependencies": {
+		"@popperjs/core": "^2.11.8",
 		"axios": "0.28.0",
 		"bootstrap": "^5.3.8",
 		"pinia": "^3.0.4",

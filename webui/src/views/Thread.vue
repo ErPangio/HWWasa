@@ -64,7 +64,7 @@
             :class="msg.senderId === authStore.identifier ? 'bg-primary' : 'bg-secondary'"
             style="max-width: 50%; min-width: 120px; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap;"
           >
-          <!-- Indicatore "inoltrato" -->
+            <!-- Indicatore "inoltrato" -->
             <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
               ↩ Inoltrato
             </div>
