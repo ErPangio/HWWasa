@@ -13,7 +13,7 @@
     <div class="row mb-4">
       <div class="col-md-8">
         <div class="input-group">
-          <input type="text" class="form-control" placeholder="Cerca utente per username..." v-model="searchQuery">
+          <input v-model="searchQuery" type="text" class="form-control" placeholder="Cerca utente per username...">
           <button class="btn btn-outline-primary" @click="startNewConversation">Nuova Chat</button>
         </div>
       </div>
@@ -35,14 +35,16 @@
         :to="{ name: 'Thread', params: { id: conv.id } }"
         class="list-group-item list-group-item-action d-flex align-items-center"
       >
-        <div class="avatar bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-3"
-            style="width: 40px; height: 40px; overflow: hidden; flex-shrink: 0;">
+        <div
+          class="avatar bg-secondary text-white rounded-circle d-flex align-items-center justify-content-center me-3"
+          style="width: 40px; height: 40px; overflow: hidden; flex-shrink: 0;"
+        >
           <img
             v-if="conv.photo"
             :src="conv.photo"
             alt="foto"
             style="width: 100%; height: 100%; object-fit: cover;"
-          />
+          >
           <span v-else>{{ getInitial(conv.name) }}</span>
         </div>
         <div class="flex-grow-1">
@@ -63,27 +65,27 @@
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title">Crea Nuovo Gruppo</h5>
-            <button class="btn-close" @click="showNewGroupModal = false"></button>
+            <button class="btn-close" @click="showNewGroupModal = false" />
           </div>
           <div class="modal-body">
             <div class="mb-3">
               <label class="form-label">Nome del gruppo</label>
               <input
+                v-model.trim="newGroupName"
                 type="text"
                 class="form-control"
-                v-model.trim="newGroupName"
                 placeholder="es. Amici, Lavoro..."
-              />
+              >
             </div>
             <div class="mb-3">
               <label class="form-label">Aggiungi membro (username)</label>
               <div class="input-group">
                 <input
+                  v-model.trim="newGroupMember"
                   type="text"
                   class="form-control"
-                  v-model.trim="newGroupMember"
                   placeholder="es. MarioRossi"
-                />
+                >
                 <button class="btn btn-outline-primary" @click="addGroupMember">Aggiungi</button>
               </div>
             </div>
@@ -100,7 +102,7 @@
                     class="btn-close btn-close-white"
                     style="font-size: 0.6rem;"
                     @click="removeGroupMember(i)"
-                  ></button>
+                  />
                 </span>
               </div>
             </div>
@@ -109,8 +111,8 @@
             <button class="btn btn-secondary" @click="showNewGroupModal = false">Annulla</button>
             <button
               class="btn btn-success"
-              @click="createGroup"
               :disabled="!newGroupName || newGroupMembers.length === 0 || isCreatingGroup"
+              @click="createGroup"
             >
               {{ isCreatingGroup ? 'Creazione...' : 'Crea Gruppo' }}
             </button>
@@ -118,7 +120,6 @@
         </div>
       </div>
     </div>
-
   </div>
 </template>
 

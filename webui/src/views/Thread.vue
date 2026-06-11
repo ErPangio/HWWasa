@@ -1,9 +1,8 @@
 <!-- src/views/Thread.vue -->
 <template>
   <div class="container mt-4 d-flex flex-column" style="height: 85vh; min-height: 0;">
-
     <!-- HEADER -->
-    <div class="d-flex align-items-center mb-3 pb-3 border-bottom" >
+    <div class="d-flex align-items-center mb-3 pb-3 border-bottom">
       <button class="btn btn-outline-secondary me-3" @click="goBack">← Indietro</button>
       <!-- Avatar conversazione -->
       <div
@@ -14,7 +13,7 @@
           v-if="conversationPhoto"
           :src="conversationPhoto"
           style="width: 100%; height: 100%; object-fit: cover;"
-        />
+        >
         <span v-else>{{ conversationName ? conversationName[0].toUpperCase() : '?' }}</span>
       </div>
       <h4 class="mb-0 flex-grow-1">{{ conversationName || '...' }}</h4>
@@ -51,9 +50,9 @@
             v-if="memberPhotos[msg.senderId]"
             :src="memberPhotos[msg.senderId]"
             style="width: 100%; height: 100%; object-fit: cover;"
-          />
+          >
           <span v-else>{{ msg.senderUsername ? msg.senderUsername[0].toUpperCase() : '?' }}</span>
-</div>
+        </div>
         <!-- Contenuto messaggio -->
         <div
           class="d-flex flex-column"
@@ -63,7 +62,7 @@
           <div
             class="p-2 rounded text-white shadow-sm bubble"
             :class="msg.senderId === authStore.identifier ? 'bg-primary' : 'bg-secondary'"
-            style="max-width: 75%;"
+            style="max-width: 50%; min-width: 80px; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap;"
           >
             <!-- Nome mittente (solo messaggi ricevuti) -->
             <small v-if="msg.senderId !== authStore.identifier" class="d-block fw-bold text-warning mb-1">
@@ -93,7 +92,7 @@
                 class="form-control form-control-sm mb-2"
                 @keyup.enter="saveEdit(msg)"
                 @keyup.esc="cancelEdit"
-              />
+              >
               <div class="d-flex gap-2 justify-content-end">
                 <button class="btn btn-light btn-sm" @click.stop="saveEdit(msg)">
                   Salva
@@ -112,7 +111,7 @@
                   alt="Foto inviata"
                   class="img-fluid rounded"
                   style="max-width: 240px; max-height: 240px; object-fit: cover;"
-                />
+                >
                 <div
                   v-if="parsePhotoContent(msg.content).text"
                   class="mt-2 text-white"
@@ -143,36 +142,48 @@
             <div class="position-relative" @click.stop>
               <button
                 class="btn btn-sm btn-light py-0 px-1 msg-actions"
-                @click.stop="toggleMenu(msg.id)"
                 title="Azioni"
-              >⋮</button>
+                @click.stop="toggleMenu(msg.id)"
+              >
+                ⋮
+              </button>
               <div
                 v-if="activeMenuMsgId === msg.id"
                 class="position-absolute bg-white border rounded shadow-sm py-1"
                 style="min-width: 140px; z-index: 100;"
                 :style="msg.senderId === authStore.identifier ? 'right: 0;' : 'left: 0;'"
               >
-                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
-                        @click.stop="toggleReactionPicker(msg.id); toggleMenu(null)">
+                <button
+                  class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
+                  @click.stop="toggleReactionPicker(msg.id); toggleMenu(null)"
+                >
                   😀 Reagisci
                 </button>
-                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
-                        @click.stop="replyToMessage(msg); toggleMenu(null)">
+                <button
+                  class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
+                  @click.stop="replyToMessage(msg); toggleMenu(null)"
+                >
                   💬 Rispondi
                 </button>
-                <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
-                        @click.stop="openForwardModal(msg); toggleMenu(null)">
+                <button
+                  class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-primary"
+                  @click.stop="openForwardModal(msg); toggleMenu(null)"
+                >
                   ↪️ Inoltra
                 </button>
                 
                 <div v-if="msg.senderId === authStore.identifier">
-                  <hr class="my-1"/>
-                  <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
-                          @click.stop="deleteMessage(msg.id); toggleMenu(null)">
+                  <hr class="my-1">
+                  <button
+                    class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
+                    @click.stop="deleteMessage(msg.id); toggleMenu(null)"
+                  >
                     🗑 Elimina
                   </button>
-                  <button class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
-                  @click.stop="startEdit(msg); toggleMenu(null)">
+                  <button
+                    class="dropdown-item d-flex align-items-center gap-2 px-3 py-1 text-danger"
+                    @click.stop="startEdit(msg); toggleMenu(null)"
+                  >
                     ✏️ Modifica
                   </button>
                 </div>
@@ -206,9 +217,9 @@
                 v-if="reaction.userId === authStore.identifier"
                 type="button"
                 class="btn btn-sm p-0 border-0 bg-transparent"
-                @click.stop.prevent="removeReaction(msg.id, reaction.emoji)"
                 style="cursor: pointer; margin-right: 4px;"
                 title="Clicca per rimuovere"
+                @click.stop.prevent="removeReaction(msg.id, reaction.emoji)"
               >
                 {{ reaction.emoji }} {{ reaction.username }}
               </button>
@@ -224,10 +235,8 @@
           </div>
         </div>
         <!-- fine Contenuto messaggio -->
-
       </div>
       <!-- fine v-for -->
-
     </div>
     <!-- Banner reply attiva -->
     <div v-if="replyingTo" class="d-flex align-items-center bg-light border rounded px-3 py-2 mb-2">
@@ -239,7 +248,7 @@
     <!-- fine AREA MESSAGGI -->
 
     <!-- FORM INVIO MESSAGGIO -->
-    <form @submit.prevent="sendMessage" class="mt-auto">
+    <form class="mt-auto" @submit.prevent="sendMessage">
       <div v-if="selectedPhotoPreview" class="mb-2 p-2 border rounded bg-light">
         <img
           :src="selectedPhotoPreview"
@@ -251,8 +260,8 @@
           <button
             type="button"
             class="btn btn-sm btn-outline-danger"
-            @click="clearSelectedPhoto"
             :disabled="isSending || (!newMessage && !selectedPhotoPreview)"
+            @click="clearSelectedPhoto"
           >
             Rimuovi foto
           </button>
@@ -260,20 +269,25 @@
       </div>
 
       <div class="d-flex">
-        <input
-          type="text"
+        <textarea
+          ref="messageInput"
+          v-model="newMessage"
           class="form-control me-2"
           placeholder="Scrivi un messaggio..."
-          v-model.trim="newMessage"
           :disabled="isSending"
-        >
+          rows="1"
+          style="resize: none; overflow-y: hidden; max-height: 130px; line-height: 1.5; transition: height 0.1s ease;"
+          @input="autoResize"
+          @keydown.enter.exact.prevent="sendMessage"
+          @keydown.enter.shift.exact="() => {}"
+        />
 
         <button
           type="button"
           class="btn btn-outline-secondary me-2"
-          @click="openPhotoPicker"
           :disabled="isSending"
           title="Aggiungi foto"
+          @click="openPhotoPicker"
         >
           📷
         </button>
@@ -303,69 +317,118 @@
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title">Inoltra messaggio</h5>
-            <button class="btn-close" @click="showForwardModal = false"></button>
+            <button class="btn-close" @click="showForwardModal = false" />
           </div>
           <div class="modal-body">
-            <p class="text-muted">Messaggio: <em>"{{ msgToForward?.content }}"</em></p>
-            <label class="form-label">ID Conversazione di destinazione</label>
-            <input
-              type="text"
-              class="form-control"
-              v-model="forwardTargetId"
-              placeholder="Incolla qui l'UUID della conversazione"
-            />
-            <div class="form-text">Puoi trovare l'ID nell'URL quando sei dentro una chat.</div>
+            <p class="text-muted mb-3">
+              Seleziona la conversazione di destinazione:
+            </p>
+
+            <!-- Lista conversazioni -->
+            <div
+              v-if="availableConversations.length === 0"
+              class="text-muted text-center py-3"
+            >
+              Nessuna altra conversazione disponibile.
+            </div>
+
+            <div
+              v-for="conv in availableConversations"
+              :key="conv.id"
+              class="d-flex align-items-center p-2 rounded mb-1 border"
+              :class="forwardTargetId === conv.id ? 'border-primary bg-primary bg-opacity-10' : 'border-light'"
+              style="cursor: pointer;"
+              @click="forwardTargetId = conv.id"
+            >
+              <!-- Avatar -->
+              <div
+                class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center me-2 flex-shrink-0 overflow-hidden"
+                style="width: 36px; height: 36px; font-size: 0.8rem;"
+              >
+                <img
+                  v-if="conv.photo"
+                  :src="conv.photo"
+                  style="width: 100%; height: 100%; object-fit: cover;"
+                >
+                <span v-else>{{ conv.name ? conv.name[0].toUpperCase() : '?' }}</span>
+              </div>
+
+              <!-- Nome + badge gruppo -->
+              <div class="flex-grow-1">
+                <span class="fw-semibold">{{ conv.name }}</span>
+                <span v-if="conv.isGroup" class="badge bg-info text-dark ms-2" style="font-size: 0.65rem;">Gruppo</span>
+              </div>
+
+              <!-- Spunta se selezionato -->
+              <span v-if="forwardTargetId === conv.id" class="text-primary fw-bold">✓</span>
+            </div>
           </div>
+
           <div class="modal-footer">
             <button class="btn btn-secondary" @click="showForwardModal = false">Annulla</button>
-            <button class="btn btn-primary" @click="forwardMessage" :disabled="!forwardTargetId">Inoltra</button>
+            <button
+              class="btn btn-primary"
+              :disabled="!forwardTargetId"
+              @click="forwardMessage"
+            >
+              Inoltra
+            </button>
           </div>
         </div>
       </div>
     </div>
+
     <!-- MODALE INFO GRUPPO -->
     <div v-if="showGroupInfo" class="modal d-block" style="background: rgba(0,0,0,0.5);">
       <div class="modal-dialog">
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title">Info Gruppo: {{ conversationName }}</h5>
-            <button class="btn-close" @click="showGroupInfo = false"></button>
+            <button class="btn-close" @click="showGroupInfo = false" />
           </div>
           <div class="modal-body">
             <h6 class="fw-bold mb-2">Membri ({{ groupMembers.length }})</h6>
             <ul class="list-group mb-3">
-              <li v-for="member in groupMembers" :key="member.id" 
-                class="list-group-item d-flex justify-content-between align-items-center">
+              <li
+                v-for="member in groupMembers" :key="member.id" 
+                class="list-group-item d-flex justify-content-between align-items-center"
+              >
                 <div class="d-flex align-items-center gap-2">
-                  <div class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center"
-                      style="width:32px;height:32px;overflow:hidden;font-size:0.75rem;">
-                    <img v-if="member.photo" :src="member.photo" style="width:100%;height:100%;object-fit:cover;"/>
+                  <div
+                    class="rounded-circle bg-secondary text-white d-flex align-items-center justify-content-center"
+                    style="width:32px;height:32px;overflow:hidden;font-size:0.75rem;"
+                  >
+                    <img v-if="member.photo" :src="member.photo" style="width:100%;height:100%;object-fit:cover;">
                     <span v-else>{{ member.username ? member.username[0].toUpperCase() : '?' }}</span>
                   </div>
                   <span>{{ member.username }}</span>
                   <span v-if="member.id === authStore.identifier" class="badge bg-primary">Tu</span>
                 </div>
-                <button v-if="member.id !== authStore.identifier"
-                        class="btn btn-sm btn-outline-danger"
-                        @click="removeMember(member.id)">Rimuovi</button>
+                <button
+                  v-if="member.id !== authStore.identifier"
+                  class="btn btn-sm btn-outline-danger"
+                  @click="removeMember(member.id)"
+                >
+                  Rimuovi
+                </button>
               </li>
             </ul>
             <h6 class="fw-bold mb-2">Aggiungi membro</h6>
             <div class="input-group mb-3">
-              <input type="text" class="form-control" v-model.trim="newMemberUsername" placeholder="Username..."/>
+              <input v-model.trim="newMemberUsername" type="text" class="form-control" placeholder="Username...">
               <button class="btn btn-outline-primary" @click="addMember">Aggiungi</button>
             </div>
-            <hr/>
+            <hr>
             <!-- Cambia nome gruppo -->
-            <hr/>
+            <hr>
             <h6 class="fw-bold mb-2">Cambia nome gruppo</h6>
             <div class="input-group mb-3">
               <input
+                v-model.trim="newGroupName"
                 type="text"
                 class="form-control"
-                v-model.trim="newGroupName"
                 :placeholder="conversationName"
-              />
+              >
               <button class="btn btn-outline-secondary" @click="updateGroupName">Salva</button>
             </div>
 
@@ -377,13 +440,15 @@
                 class="form-control"
                 accept="image/*"
                 @change="onGroupPhotoSelected"
-              />
+              >
             </div>
             <button
               class="btn btn-outline-secondary w-100 mb-3"
-              @click="updateGroupPhoto"
               :disabled="!newGroupPhoto"
-            >📷 Carica foto gruppo</button>
+              @click="updateGroupPhoto"
+            >
+              📷 Carica foto gruppo
+            </button>
             <button class="btn btn-danger w-100" @click="leaveGroup">🚪 Lascia il gruppo</button>
           </div>
         </div>
@@ -423,6 +488,9 @@ const activeReactionMsgId = ref(null)
 const activeMenuMsgId = ref(null)
 const editingMsgId = ref(null)
 const editingContent = ref('')
+
+const availableConversations = ref([])
+const messageInput = ref(null)
 
 const toggleMenu = (msgId) => {
   activeMenuMsgId.value = activeMenuMsgId.value === msgId ? null : msgId
@@ -572,6 +640,12 @@ const sendMessage = async () => {
     }
 
     newMessage.value = ''
+    // reset altezza textarea
+    await nextTick()
+    if (messageInput.value) {
+      messageInput.value.style.height = 'auto'
+      messageInput.value.style.overflowY = 'hidden'
+    }
     replyingTo.value = null
     await fetchThread(false, false)
     await nextTick()
@@ -695,12 +769,22 @@ const parsePhotoContent = (content) => {
   }
 } 
 
-const openForwardModal = (msg) => {
+const openForwardModal = async (msg) => {
   msgToForward.value = msg
   forwardTargetId.value = ''
   showForwardModal.value = true
-}
 
+  // Carica la lista conversazioni dalla dashboard
+  try {
+    const res = await api.get('/conversations')
+    // Filtra la conversazione corrente (non ha senso inoltrarci dentro)
+    availableConversations.value = (res.data?.conversations || []).filter(
+      c => c.id !== conversationId.value
+    )
+  } catch (e) {
+    availableConversations.value = []
+  }
+}
 const forwardMessage = async () => {
   if (!forwardTargetId.value || !msgToForward.value) return
   try {
@@ -803,6 +887,14 @@ const isNearBottom = () => {
 
   const threshold = 80
   return container.scrollTop + container.clientHeight >= container.scrollHeight - threshold
+}
+
+const autoResize = () => {
+  const el = messageInput.value
+  if (!el) return
+  el.style.height = 'auto'
+  el.style.height = Math.min(el.scrollHeight, 130) + 'px'
+  el.style.overflowY = el.scrollHeight > 130 ? 'auto' : 'hidden'
 }
 
 </script>

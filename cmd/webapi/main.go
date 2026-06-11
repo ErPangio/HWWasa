@@ -48,7 +48,7 @@ func run() error {
 	// 3. DATABASE SQLite
 	logger.Info("inizializzazione database SQLite")
 
-	dbconn, err := sql.Open("sqlite3", cfg.DB.Filename) //apre o crea il file SQLite
+	dbconn, err := sql.Open("sqlite3", cfg.DB.Filename) // apre o crea il file SQLite
 	if err != nil {
 		logger.WithError(err).Error("errore apertura SQLite")
 		return fmt.Errorf("apertura SQLite: %w", err)

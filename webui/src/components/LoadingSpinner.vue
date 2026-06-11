@@ -1,6 +1,6 @@
 <template>
   <div v-if="loading" class="loading-spinner" aria-live="polite" aria-busy="true">
-    <div class="spinner"></div>
+    <div class="spinner" />
   </div>
 </template>
 

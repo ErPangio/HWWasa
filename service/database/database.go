@@ -562,6 +562,10 @@ func (db *appdbimpl) GetConversation(conversationID string, userID string) (Conv
 		conv.Members = append(conv.Members, member)
 	}
 
+	if err = memberRows.Err(); err != nil {
+		return Conversation{}, fmt.Errorf("memberRows error: %w", err)
+	}
+
 	// Recuperiamo i messaggi della conversazione
 	msgRows, err := db.GetMessages(conversationID, userID)
 	if err != nil {
@@ -639,6 +643,12 @@ func (db *appdbimpl) GetMessages(conversationID string, userID string) ([]Messag
 			}
 			messages[i].Reactions = append(messages[i].Reactions, reaction)
 		}
+
+		if err = reactionRows.Err(); err != nil {
+			reactionRows.Close()
+			return nil, fmt.Errorf("reactionRows error: %w", err)
+		}
+
 		reactionRows.Close()
 	}
 
@@ -777,7 +787,7 @@ func (db *appdbimpl) EditMessage(conversationID string, messageID string, userID
 		&replyToID,
 		&msg.Timestamp,
 	)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		return Message{}, apierrors.ErrMessageNotFound
 	}
 	if err != nil {
@@ -851,6 +861,9 @@ func (db *appdbimpl) EditMessage(conversationID string, messageID string, userID
 			if err := rows.Scan(&reaction.ID, &reaction.Username, &reaction.Emoji); err == nil {
 				msg.Reactions = append(msg.Reactions, reaction)
 			}
+		}
+		if err = rows.Err(); err != nil {
+			return Message{}, fmt.Errorf("rows error: %w", err)
 		}
 	}
 

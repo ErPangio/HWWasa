@@ -1,7 +1,6 @@
 <!-- src/views/Profile.vue -->
 <template>
   <div class="container mt-4" style="max-width: 500px;">
-
     <div class="d-flex align-items-center mb-4 pb-3 border-bottom">
       <button class="btn btn-outline-secondary me-3" @click="goBack">← Indietro</button>
       <h4 class="mb-0">Il mio profilo</h4>
@@ -18,7 +17,7 @@
           :src="currentPhoto"
           alt="foto profilo"
           style="width: 100%; height: 100%; object-fit: cover;"
-        />
+        >
         <span v-else>{{ authStore.username ? authStore.username[0].toUpperCase() : '?' }}</span>
       </div>
       <p class="text-muted mb-0">{{ authStore.username }}</p>
@@ -31,19 +30,19 @@
         <div class="mb-3">
           <label class="form-label">Nuovo username</label>
           <input
+            v-model.trim="newUsername"
             type="text"
             class="form-control"
-            v-model.trim="newUsername"
             placeholder="es. MarioRossi"
             minlength="3"
             maxlength="16"
-          />
+          >
           <div class="form-text">Min 3, max 16 caratteri. Solo lettere, numeri e _</div>
         </div>
         <button
           class="btn btn-primary"
-          @click="changeUsername"
           :disabled="!newUsername || isLoadingUsername"
+          @click="changeUsername"
         >
           {{ isLoadingUsername ? 'Salvataggio...' : 'Salva Username' }}
         </button>
@@ -64,13 +63,13 @@
             class="form-control"
             accept="image/*"
             @change="onPhotoSelected"
-          />
+          >
           <div class="form-text">Formati supportati: JPG, PNG, GIF</div>
         </div>
         <button
           class="btn btn-primary"
-          @click="changePhoto"
           :disabled="!selectedPhoto || isLoadingPhoto"
+          @click="changePhoto"
         >
           {{ isLoadingPhoto ? 'Caricamento...' : 'Carica Foto' }}
         </button>
@@ -79,7 +78,6 @@
         </div>
       </div>
     </div>
-
   </div>
 </template>
 
