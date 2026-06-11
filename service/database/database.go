@@ -428,7 +428,17 @@ func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 	rows, err := db.c.Query(`
 		SELECT 
 			c.id, 
-			c.name, 
+			CASE 
+				WHEN c.is_group = 1 THEN c.name
+				ELSE (
+					SELECT u.username 
+					FROM users u
+					JOIN conversation_members cm2 ON u.id = cm2.user_id
+					WHERE cm2.conversation_id = c.id
+					AND u.id != ?
+					LIMIT 1
+				)
+			END AS name,
 			c.is_group, 
 			CASE 
 				WHEN c.is_group = 1 THEN c.photo
@@ -448,7 +458,7 @@ func (db *appdbimpl) GetConversations(userID string) ([]Conversation, error) {
 		WHERE cm.user_id = ?
 		GROUP BY c.id, c.name, c.is_group, c.photo
 		ORDER BY last_message_date DESC
-	`, userID, userID)
+	`, userID, userID, userID)
 	if err != nil {
 		return nil, err
 	}
