@@ -1,5 +1,4 @@
-
-# Eseguibili
+# Eseguibili Go
 webapi
 webapi.exe
 
@@ -8,3 +7,35 @@ webapi.exe
 *.sqlite
 *.sqlite3
 *.tar.gz
+
+# Frontend - dipendenze
+webui/node_modules/
+webui/package-lock.json
+
+# Frontend - build output
+webui/dist/
+
+# Frontend - environment
+webui/.env
+webui/.env.*
+
+# Yarn Berry - cache locale (non va nel repo)
+webui/.yarn/cache/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Go - test e coverage
+coverage.out
+*.test
+
+# Go - build
+/bin/
+/tmp/
