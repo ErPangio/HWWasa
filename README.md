@@ -48,31 +48,3 @@ lint-openapi doc/api.yaml
 
 Per WASAText la documentazione API deve restare coerente con i requisiti richiesti e con formato OpenAPI 3.0.[file:1][file:4]
 
-## Aggiornare `.gitignore`
-
-Aggiungi regole per evitare di versionare dipendenze, build locali e file temporanei. In un progetto Go + Vue/Yarn Berry, è opportuno ignorare almeno `node_modules`, eventuali build output frontend e file di ambiente locale; inoltre conviene evitare di lintare file vendor statici dentro `public/` anche se restano nel repo.[web:69][web:75][web:52]
-
-Esempio minimo:
-
-```gitignore
-# Frontend
-webui/node_modules/
-webui/dist/
-webui/.env
-webui/.env.*
-
-# Editor / OS
-.vscode/
-.idea/
-.DS_Store
-
-# Go
-coverage.out
-*.test
-```
-
-Se usi Yarn Berry, **non ignorare automaticamente** `.yarn/` in blocco senza controllare il contenuto: alcune sottocartelle possono dover restare versionate a seconda della configurazione del progetto Yarn.[web:52][page:1]
-
-## Nota operativa
-
-Se ESLint segnala errori su file come `webui/public/bootstrap/js/bootstrap.bundle.js`, la soluzione preferibile è escludere i file vendor dal lint invece di trattarli come sorgente applicativo.[web:69][web:75][web:64]
