@@ -43,13 +43,7 @@ Bootstrap richiede `@popperjs/core` come peer dependency in vari setup Yarn, qui
 Per validare la specifica OpenAPI da terminale:
 
 ```bash
-npx @stoplight/spectral-cli lint openapi.yaml
-```
-
-oppure:
-
-```bash
-npx @redocly/cli@latest lint openapi.yaml
+lint-openapi doc/api.yaml
 ```
 
 Per WASAText la documentazione API deve restare coerente con i requisiti richiesti e con formato OpenAPI 3.0.[file:1][file:4]
