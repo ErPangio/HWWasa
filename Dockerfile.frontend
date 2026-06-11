@@ -1,0 +1,16 @@
+FROM node:lts AS builder
+
+WORKDIR /app
+
+COPY webui/ .
+
+RUN corepack enable && yarn install && yarn build-prod
+
+FROM nginx:stable-alpine
+
+COPY --from=builder /app/dist/ /usr/share/nginx/html/
+
+# Copy custom nginx configuration for Vue Router SPA
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+
+EXPOSE 80

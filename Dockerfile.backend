@@ -1,0 +1,30 @@
+# Dockerfile.backend
+
+FROM golang:1.21 AS builder
+
+RUN apt-get update && apt-get install -y gcc libc6-dev
+
+WORKDIR /app
+
+COPY go.mod ./
+COPY vendor/ vendor/
+
+COPY cmd/ cmd/
+COPY service/ service/
+COPY d1wada d1wada
+
+RUN CGO_ENABLED=1 GOOS=linux go build -mod=vendor -o /app/webapi ./cmd/webapi
+
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y libsqlite3-0 ca-certificates && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+RUN mkdir -p /app/data
+
+COPY --from=builder /app/webapi ./webapi
+
+EXPOSE 3000
+
+CMD ["./webapi", "--db-filename", "/app/data/wasatext.db"]

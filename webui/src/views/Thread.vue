@@ -62,8 +62,13 @@
           <div
             class="p-2 rounded text-white shadow-sm bubble"
             :class="msg.senderId === authStore.identifier ? 'bg-primary' : 'bg-secondary'"
-            style="max-width: 50%; min-width: 80px; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap;"
+            style="max-width: 50%; min-width: 120px; word-break: break-word; overflow-wrap: anywhere; white-space: pre-wrap;"
           >
+          <!-- Indicatore "inoltrato" -->
+            <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
+              ↩ Inoltrato
+            </div>
+
             <!-- Nome mittente (solo messaggi ricevuti) -->
             <small v-if="msg.senderId !== authStore.identifier" class="d-block fw-bold text-warning mb-1">
               {{ msg.senderUsername || 'Utente' }}
@@ -123,11 +128,6 @@
 
               <span v-else>{{ msg.content }}</span>
             </template>
-
-            <!-- Indicatore "inoltrato" -->
-            <div v-if="msg.type === 'forwarded'" style="font-size: 0.70rem; opacity: 0.7;">
-              ↩ Inoltrato
-            </div>
 
             <!-- Orario e spunte -->
             <div class="text-end mt-1" style="font-size: 0.70rem; opacity: 0.8;">
@@ -904,7 +904,15 @@ const autoResize = () => {
   opacity: 0;
   transition: opacity 0.2s;
 }
+
 .bubble:hover .msg-actions {
   opacity: 1;
+}
+
+.forwarded-label {
+  font-size: 0.75rem;
+  opacity: 0.85;
+  margin-bottom: 4px;
+  font-style: italic;
 }
 </style>
