@@ -116,7 +116,12 @@ components:
           description: True if conversation is a group
           example: false
         photoUrl:
-          $ref: '#/components/schemas/Photo'
+          type: string
+          description: URL to conversation photo (optional)
+          example: "http://example.com/photo.jpg"
+          pattern: '^https?://'
+          minLength: 5
+          maxLength: 2048
         participants:
           type: array
           description: Participants of the conversation
@@ -138,10 +143,18 @@ components:
       properties:
         identifier:
           type: string
+          description: Unique identifier for the message
           example: "msg12345"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
         senderId:
           type: string
+          description: Identifier of the user who sent the message
           example: "user12345"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
         type:
           type: string
           enum: [text, photo]
@@ -150,10 +163,15 @@ components:
         content:
           type: string
           description: "Testo del messaggio o URL dell'immagine"
+          pattern: '^.+$'
+          minLength: 1
           maxLength: 1000
         replyTo:
           type: string
           description: "ID del messaggio a cui si sta rispondendo (opzionale)"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
+          minLength: 1
+          maxLength: 64
         status:
           type: string
           enum: [sent, received, read]
@@ -161,8 +179,14 @@ components:
         timestamp:
           type: string
           format: date-time
+          description: "Data e ora di invio del messaggio"
+          minLength: 1
+          maxLength: 64
         reactions:
           type: array
+          description: "Array di reazioni al messaggio"
+          minItems: 0
+          maxItems: 256
           items:
             $ref: '#/components/schemas/Reaction'
       required:
@@ -180,6 +204,7 @@ components:
           type: string
           description: Reaction label or emoji
           example: "like"
+          pattern: '^[a-zA-Z0-9_-]{1,64}$'
           minLength: 1
           maxLength: 64
         senderId:
@@ -276,10 +301,22 @@ paths:
             application/json:
               schema:
                 type: object
+                description: Login response containing user identifier
                 properties:
                   identifier:
                     type: string
+                    description: Unique identifier for the authenticated user
                     example: user12345
+                    pattern: '^[a-zA-Z0-9_-]{1,64}$'
+                    minLength: 1
+                    maxLength: 64
+                required:
+                  - identifier
+              examples:
+                example-1:
+                  summary: Successful login response
+                  value:
+                    identifier: user12345
 
   /users:
     get:
@@ -373,6 +410,11 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuccessResponse'
+              examples:
+                example-1:
+                  summary: Success
+                  value:
+                    message: Profile photo updated successfully
         '400':
           description: Invalid photo URL supplied
           content:
@@ -399,11 +441,31 @@ paths:
             application/json:
               schema:
                 type: object
+                description: Response containing list of conversations
                 properties:
                   conversations:
                     type: array
+                    description: Array of user conversations
+                    minItems: 0
+                    maxItems: 10000
                     items:
                       $ref: '#/components/schemas/Conversation'
+                required:
+                  - conversations
+              examples:
+                example-1:
+                  summary: List of conversations
+                  value:
+                    conversations:
+                      - identifier: conv12345
+                        username: "Project Discussion"
+                        isGroup: true
+                        participants:
+                          - identifier: user12345
+                            name: Maria
+                          - identifier: user67890
+                            name: John
+                        messages: []
         '400':
           description: Bad request
           content:
@@ -425,13 +487,18 @@ paths:
         If participants are >= 3 then group, else one-to-one.
       operationId: createNewConversation
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              description: Payload for creating a new conversation
               properties:
                 participants:
                   type: array
+                  description: List of participants for the conversation
+                  minItems: 2
+                  maxItems: 256
                   items:
                     $ref: '#/components/schemas/User'
               required:
@@ -453,6 +520,8 @@ paths:
                     participants:
                       - identifier: user12345
                         name: Maria
+                      - identifier: user67890
+                        name: John
                     messages: []
         '400':
           description: Bad request
@@ -482,6 +551,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Conversation'
+              examples:
+                example-1:
+                  summary: A sample conversation
+                  value:
+                    identifier: conv12345
+                    username: "Project Discussion"
+                    isGroup: true
+                    participants:
+                      - identifier: user12345
+                        name: Maria
+                      - identifier: user67890
+                        name: John
+                    messages: []
         '404':
           description: Conversation not found
           content:
@@ -504,11 +586,29 @@ paths:
             application/json:
               schema:
                 type: object
+                description: Response containing list of messages in conversation
                 properties:
                   messages:
                     type: array
+                    description: Array of messages in the conversation
+                    minItems: 0
+                    maxItems: 10000
                     items:
                       $ref: '#/components/schemas/Message'
+                required:
+                  - messages
+              examples:
+                example-1:
+                  summary: List of messages
+                  value:
+                    messages:
+                      - identifier: msg12345
+                        senderId: user12345
+                        type: text
+                        content: "Hello!"
+                        status: read
+                        timestamp: "2024-01-01T12:00:00Z"
+                        reactions: []
         '404':
           description: Conversation not found
           content:
@@ -539,8 +639,11 @@ paths:
                   value:
                     identifier: msg12345
                     senderId: user12345
+                    type: text
                     content: "Hello, how are you?"
+                    status: sent
                     timestamp: "2024-01-01T12:00:00Z"
+                    reactions: []
         '400':
           description: Bad request - invalid message payload
           content:
@@ -597,19 +700,16 @@ paths:
       operationId: editMessageInConversation
       requestBody:
         content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                content:
-                  type: string
-                  maxLength: 1000
           application/merge-patch+json:
             schema:
               type: object
+              description: Merge patch request to update message content
               properties:
                 content:
                   type: string
+                  description: Updated message content
+                  pattern: '^.+$'
+                  minLength: 1
                   maxLength: 1000
       responses:
         '200':
@@ -618,6 +718,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Message'
+              examples:
+                example-1:
+                  summary: Edited message
+                  value:
+                    identifier: msg12345
+                    senderId: user12345
+                    type: text
+                    content: "Hello, how are you? (edited)"
+                    status: sent
+                    timestamp: "2024-01-01T12:00:00Z"
+                    reactions: []
         '400':
           description: Bad request - invalid payload
           content:
@@ -740,9 +851,14 @@ paths:
           application/json:
             schema:
               type: object
+              description: Request payload for forwarding a message
               properties:
                 targetConversationId:
                   type: string
+                  description: Identifier of the target conversation where message will be forwarded
+                  pattern: '^[a-zA-Z0-9_-]{1,64}$'
+                  minLength: 1
+                  maxLength: 64
               required:
                 - targetConversationId
         required: true
@@ -759,8 +875,11 @@ paths:
                   value:
                     identifier: msg67890
                     senderId: user12345
+                    type: text
                     content: "(forwarded) Check this out"
+                    status: sent
                     timestamp: "2024-01-02T12:00:00Z"
+                    reactions: []
         '400':
           description: Bad request - invalid targetConversationId
           content:
@@ -796,9 +915,11 @@ paths:
           application/json:
             schema:
               type: object
+              description: Request payload for updating message status
               properties:
                 status:
                   type: string
+                  description: New status for the message (received or read)
                   enum: [received, read]
               required:
                 - status
@@ -810,6 +931,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Message'
+              examples:
+                example-1:
+                  summary: Message with updated status
+                  value:
+                    identifier: msg12345
+                    senderId: user12345
+                    type: text
+                    content: "Hello!"
+                    status: read
+                    timestamp: "2024-01-01T12:00:00Z"
+                    reactions: []
         '400':
           description: Bad request - invalid status value
           content:
