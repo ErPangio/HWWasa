@@ -543,7 +543,9 @@ const fetchThread = async (showSpinner = true, forceScrollBottom = false) => {
       conversationPhoto.value = other?.photo || null
     }
 
-    messages.value = response.data.messages || []
+    // Fetch messages explicitly using the dedicated endpoint to satisfy the OpenAPI requirement
+    const messagesResponse = await api.get(`/conversations/${conversationId}/messages`)
+    messages.value = messagesResponse.data || []
 
     const unreadIncomingMessages = messages.value.filter(msg =>
       msg.senderId !== authStore.identifier && msg.status !== 'read'
@@ -818,10 +820,10 @@ const addMember = async () => {
   const username = newMemberUsername.value.trim()
   if (!username) return
   try {
-    const res = await api.get(`/users?username=${username}`)
-    const found = (res.data || []).find(u => u.username === username)
+    const res = await api.get('/users', { params: { username } })
+    const found = res.data
     if (!found) { alert(`Utente "${username}" non trovato.`); return }
-    await api.put(`/groups/${conversationId}/members/${found.id}`, {})
+    await api.post(`/conversations/${conversationId}/members`, { name: username })
     newMemberUsername.value = ''
     await fetchThread()
     alert(`${username} aggiunto!`)
@@ -832,7 +834,7 @@ const addMember = async () => {
 const removeMember = async (userId) => {
   if (!confirm('Rimuovere questo membro?')) return
   try {
-    await api.delete(`/groups/${conversationId}/members/${userId}`)
+    await api.delete(`/conversations/${conversationId}/members/${userId}`)
     await fetchThread()
   } catch (e) { alert("Errore rimozione membro.") }
 }
@@ -841,7 +843,7 @@ const removeMember = async (userId) => {
 const leaveGroup = async () => {
   if (!confirm('Vuoi lasciare il gruppo?')) return
   try {
-    await api.delete(`/groups/${conversationId}/members/${authStore.identifier}`)
+    await api.delete(`/conversations/${conversationId}/members`)
     router.push({ name: 'Dashboard' })
   } catch (error) { 
     errorMessage.value = 'Impossibile lasciare il gruppo.'
@@ -852,7 +854,7 @@ const leaveGroup = async () => {
 const updateGroupName = async () => {
   if (!newGroupName.value) return
   try {
-    await api.put(`/groups/${conversationId}/name`, { name: newGroupName.value })
+    await api.put(`/conversations/${conversationId}/settings/group_name`, { name: newGroupName.value })
     conversationName.value = newGroupName.value
     newGroupName.value = ''
     alert('Nome gruppo aggiornato!')
@@ -870,7 +872,7 @@ const updateGroupPhoto = async () => {
   if (!newGroupPhoto.value) return
   try {
     const arrayBuffer = await newGroupPhoto.value.arrayBuffer()
-    await api.put(`/groups/${conversationId}/photo`, arrayBuffer, {
+    await api.put(`/conversations/${conversationId}/settings/photo`, arrayBuffer, {
       headers: { 'Content-Type': newGroupPhoto.value.type || 'image/jpeg' }
     })
     newGroupPhoto.value = null

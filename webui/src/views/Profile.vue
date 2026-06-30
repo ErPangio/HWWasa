@@ -137,9 +137,8 @@ const changePhoto = async () => {
   isLoadingPhoto.value = true
   photoMsg.value = ''
   try {
-    const formData = new FormData()
     const arrayBuffer = await selectedPhoto.value.arrayBuffer()
-    await api.put(`/users/${authStore.identifier}/photo`, arrayBuffer, {
+    await api.put('/users/settings/profile_photo', arrayBuffer, {
       headers: { 'Content-Type': selectedPhoto.value.type || 'image/jpeg' }
     })
     // Mostra l'anteprima della nuova foto

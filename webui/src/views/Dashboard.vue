@@ -216,18 +216,17 @@ const addGroupMember = async () => {
   const m = newGroupMember.value.trim()
   if (!m) return
   try {
-    const res = await api.get(`/users?username=${m}`)
-    const users = res.data || []
-    const found = users.find(u => u.username === m)
+    const res = await api.get('/users', { params: { username: m } })
+    const found = res.data
     if (!found) {
       alert(`Utente "${m}" non trovato.`)
       return
     }
-    if (newGroupMembers.value.find(existing => existing.username === m)) {
+    if (newGroupMembers.value.find(existing => existing.username === (found.username || m))) {
       alert(`"${m}" è già nella lista.`)
       return
     }
-    newGroupMembers.value.push({ username: m, id: found.id })
+    newGroupMembers.value.push({ username: found.username || m, id: found.id })
   } catch (error) {
     alert("Errore nella ricerca dell'utente.")
   }
@@ -249,7 +248,7 @@ const createGroup = async () => {
     const groupId = response.data.id
     for (const member of newGroupMembers.value) {
       console.log('Aggiungo membro:', member)
-      await api.put(`/groups/${groupId}/members/${member.id}`, {})
+      await api.post(`/conversations/${groupId}/members`, { name: member.username })
     }
     showNewGroupModal.value = false
     newGroupName.value = ''

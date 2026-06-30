@@ -10,7 +10,7 @@ import vue from 'eslint-plugin-vue';
 
 // noinspection JSUnusedGlobalSymbols
 export default [
-	... vue.configs[ "flat/recommended" ],
+	...vue.configs["flat/recommended"],
 	{
 		rules: {
 			'vue/multi-word-component-names': 'off',
