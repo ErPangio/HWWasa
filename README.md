@@ -48,3 +48,36 @@ lint-openapi doc/api.yaml
 
 Per WASAText la documentazione API deve restare coerente con i requisiti richiesti e con formato OpenAPI 3.0.[file:1][file:4]
 
+
+## Come avviare il progetto
+
+### Requisiti
+- Docker
+- Docker Compose
+
+### Avvio
+
+1. Clona la repository ed entra nella cartella:
+   ```bash
+   git clone https://github.com/ErPangio/HWWasa.git
+   cd HWWasa
+   ```
+
+2. Avvia i container:
+   ```bash
+   docker-compose up --build
+   ```
+
+3. Trova l'IP di WSL2 (solo su Windows con WSL2):
+   ```bash
+   hostname -I
+   ```
+
+4. Apri il browser e accedi all'app:
+   http://172.31.124.86:8080
+
+
+### Fermare i container
+```bash
+docker-compose down
+```
